@@ -2,22 +2,28 @@
 // Guarda los archivos de la app la primera vez y luego los sirve desde el móvil,
 // por eso funciona sin conexión.
 
-// Cada vez que cambies cualquier archivo de la app, sube este número (v2, v3...)
+// Cada vez que cambies cualquier archivo de la app, sube este número (v5, v6...)
 // para que el iPhone descargue la versión nueva.
-const CACHE = 'emilia-v2';
+const CACHE = 'emilia-v4';
 
 const ARCHIVOS = [
   './',
   './index.html',
+  './db.js',
+  './app.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
   './apple-touch-icon.png'
 ];
 
-// Al instalarse: descarga y guarda todos los archivos
+// Al instalarse: descarga y guarda todos los archivos.
+// cache: 'reload' obliga a pedirlos a la red y saltarse la caché del navegador;
+// sin esto, GitHub Pages puede devolver copias antiguas (las guarda unos 10 minutos)
+// y la "versión nueva" acabaría guardando archivos viejos.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)));
+  const peticiones = ARCHIVOS.map(url => new Request(url, { cache: 'reload' }));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(peticiones)));
   self.skipWaiting();
 });
 
