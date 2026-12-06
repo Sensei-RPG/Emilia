@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- viewport-fit=cover: la página usa toda la pantalla del iPhone, incluida la zona de la isla/notch -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ciclo</title>
+
+<!-- Piezas que convierten la web en "app instalable" -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#c2395f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ciclo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+<style>
+  :root { --bg:#fdf2f4; --ink:#3a1f2b; --mut:#8c6a77; --acc:#c2395f; --line:#f0d6de; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1217; --ink:#f7e8ee; --mut:#b794a3; --acc:#ee7d9f; --line:#3a2830; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 17px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif;
+    /* respeta las zonas seguras del iPhone */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 40px 22px; }
+  h1 { margin: 0; font: 700 40px/1.1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; letter-spacing: -.02em; color: var(--acc); }
+  .sub { margin: 6px 0 32px; color: var(--mut); }
+  dl { margin: 0; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .row:last-of-type { border-bottom: 1px solid var(--line); }
+  dt { color: var(--mut); }
+  dd { margin: 0; font-weight: 600; text-align: right; }
+  .note { margin-top: 24px; color: var(--mut); font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ciclo</h1>
+  <p class="sub">Fase 1: esqueleto instalable</p>
+
+  <dl>
+    <div class="row"><dt>Abierta como app</dt><dd id="st-app">…</dd></div>
+    <div class="row"><dt>Lista para usar sin conexión</dt><dd id="st-sw">…</dd></div>
+    <div class="row"><dt>Veces que la has abierto</dt><dd id="st-count">…</dd></div>
+  </dl>
+
+  <p class="note">Estos datos se guardan solo en este iPhone. Nada se envía a internet.</p>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  // 1) ¿Está abierta desde el icono (modo app) o desde Safari?
+  const instalada = window.navigator.standalone === true ||
+                    matchMedia('(display-mode: standalone)').matches;
+  $('st-app').textContent = instalada ? 'Sí ✓' : 'No, estás en Safari';
+
+  // 2) Registrar el service worker: es lo que guarda la app para el modo sin conexión
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => { $('st-sw').textContent = 'Sí ✓'; })
+      .catch(() => { $('st-sw').textContent = 'Error al registrarla'; });
+  } else {
+    $('st-sw').textContent = 'No disponible';
+  }
+
+  // 3) Un contador guardado en el propio móvil (prueba de que los datos son locales)
+  try {
+    const n = (parseInt(localStorage.getItem('aperturas'), 10) || 0) + 1;
+    localStorage.setItem('aperturas', String(n));
+    $('st-count').textContent = n;
+  } catch (e) {
+    $('st-count').textContent = 'No disponible';
+  }
+</script>
+</body>
+</html>
