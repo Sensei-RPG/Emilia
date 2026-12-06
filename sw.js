@@ -4,7 +4,7 @@
 
 // Cada vez que cambies cualquier archivo de la app, sube este número (v2, v3...)
 // para que el iPhone descargue la versión nueva.
-const CACHE = 'ciclo-v1';
+const CACHE = 'emilia-v2';
 
 const ARCHIVOS = [
   './',
