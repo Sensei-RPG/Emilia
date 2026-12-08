@@ -2,14 +2,15 @@
 // Guarda los archivos de la app la primera vez y luego los sirve desde el móvil,
 // por eso funciona sin conexión.
 
-// Cada vez que cambies cualquier archivo de la app, sube este número (v5, v6...)
+// Cada vez que cambies cualquier archivo de la app, sube este número (v6, v7...)
 // para que el iPhone descargue la versión nueva.
-const CACHE = 'emilia-v4';
+const CACHE = 'emilia-v5';
 
 const ARCHIVOS = [
   './',
   './index.html',
   './db.js',
+  './prediccion.js',
   './app.js',
   './manifest.webmanifest',
   './icon-192.png',

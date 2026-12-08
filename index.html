@@ -6,15 +6,26 @@
 <title>Emilia</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+  // EXPERIMENTO: iOS lee el icono en el momento de "Añadir a pantalla de inicio".
+  // Si en ese momento el iPhone está en modo oscuro, se ofrece el icono oscuro.
+  // No cambia solo después: solo vale para el momento de instalarla.
+  try {
+    if (matchMedia('(prefers-color-scheme: dark)').matches)
+      document.querySelector('link[rel="apple-touch-icon"]').href = 'apple-touch-icon-dark.png';
+  } catch (e) {}
+</script>
 <meta name="theme-color" content="#c2395f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Emilia">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
-  :root { --bg:#fdf2f4; --hoja:#fff; --ink:#3a1f2b; --mut:#8c6a77; --acc:#c2395f; --on:#fff; --line:#f0d6de; }
+  :root { --bg:#fdf2f4; --hoja:#fff; --ink:#3a1f2b; --mut:#8c6a77; --acc:#c2395f; --on:#fff; --line:#f0d6de;
+          --pre:rgba(194,57,95,.14); --fer:#6b5ccf; --fer-suave:rgba(107,92,207,.16); --on-fer:#fff; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#1c1217; --hoja:#291c23; --ink:#f7e8ee; --mut:#b794a3; --acc:#ee7d9f; --on:#2b0f1b; --line:#3a2830; }
+    :root { --bg:#1c1217; --hoja:#291c23; --ink:#f7e8ee; --mut:#b794a3; --acc:#ee7d9f; --on:#2b0f1b; --line:#3a2830;
+            --pre:rgba(238,125,159,.2); --fer:#9d8df0; --fer-suave:rgba(157,141,240,.22); --on-fer:#1d1540; }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -40,6 +51,27 @@
   .dia.regla { background: var(--acc); color: var(--on); font-weight: 600; }
   .dia.anotado::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--acc); }
   .dia.regla.anotado::after { background: var(--on); }
+
+  .dia.prevista { background: var(--pre); border: 2px dashed var(--acc); }
+  .dia.fertil { background: var(--fer-suave); }
+  .dia.ovulacion { background: var(--fer); color: var(--on-fer); font-weight: 600; }
+  .dia.hoy.prevista { border-style: solid; }
+
+  .resumen { margin: 0 0 20px; }
+  .resumen-titulo { margin: 0; font: 700 26px/1.2 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; letter-spacing: -.01em; }
+  .resumen-sub { margin: 4px 0 0; color: var(--mut); }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 20px 0 0; padding: 0; color: var(--mut); font-size: 14px; }
+  .leyenda li { display: flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .sw.regla { background: var(--acc); }
+  .sw.prevista { background: var(--pre); border: 2px dashed var(--acc); }
+  .sw.fertil { background: var(--fer-suave); }
+  .sw.ovulacion { background: var(--fer); }
+  .detalles { margin: 24px 0 0; }
+  .fila { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .fila:last-child { border-bottom: 1px solid var(--line); }
+  .fila dt { color: var(--mut); }
+  .fila dd { margin: 0; font-weight: 600; text-align: right; }
 
   .ir-hoy { display: block; margin: 16px auto 0; border: 0; background: none; color: var(--acc); font-weight: 600; padding: 10px 16px; }
   .aviso { margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--acc); border-radius: 12px; }
@@ -69,6 +101,11 @@
 <main>
   <h1>Emilia</h1>
 
+  <section class="resumen" aria-live="polite">
+    <p class="resumen-titulo" id="resumen-titulo"></p>
+    <p class="resumen-sub" id="resumen-sub"></p>
+  </section>
+
   <div class="mes">
     <button class="nav" id="ant" aria-label="Mes anterior">‹</button>
     <h2 id="titulo-mes"></h2>
@@ -78,7 +115,16 @@
   <div class="cuadricula" id="cuadricula"></div>
   <button class="ir-hoy" id="ir-hoy">Ir a hoy</button>
   <p class="aviso" id="aviso" hidden></p>
-  <p class="note">Versión 4. Los datos se guardan solo en este iPhone.</p>
+
+  <ul class="leyenda">
+    <li><span class="sw regla"></span>Regla</li>
+    <li><span class="sw prevista"></span>Regla prevista</li>
+    <li><span class="sw fertil"></span>Ventana fértil</li>
+    <li><span class="sw ovulacion"></span>Ovulación</li>
+  </ul>
+  <dl class="detalles" id="detalles"></dl>
+  <p class="note" id="nota-pred"></p>
+  <p class="note">Versión 5. Los datos se guardan solo en este iPhone.</p>
 </main>
 
 <div id="fondo" hidden></div>
@@ -95,6 +141,7 @@
 </section>
 
 <script src="db.js"></script>
+<script src="prediccion.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
