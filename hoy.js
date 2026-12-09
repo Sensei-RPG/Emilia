@@ -168,7 +168,7 @@
     if (!b) return;
     const acc = b.dataset.acc, hoy = E.hoy();
     if (acc === 'dia') E.registro.abrir(hoy);
-    else if (acc === 'copia') E.irA('ajustes');
+    else if (acc === 'copia') { E.irA('ajustes'); E.ajustesAbrir('copia'); }
     else if (acc === 'inicio') {
       const previo = E.dias[hoy];
       const flujo = previo && previo.regla && previo.regla !== 'Manchado' ? previo.regla : 'Medio';

@@ -18,10 +18,13 @@ const E = (() => {
     embarazo: null,          // { fur: 'AAAA-MM-DD' } mientras dura el modo embarazo
     embarazos: [],           // historial de embarazos terminados
     perimenopausia: false,
-    ultimaCopia: null        // fecha de la última copia de seguridad
+    ultimaCopia: null,       // fecha de la última copia de seguridad
+    tema: 'auto',            // 'auto' (el del iPhone), 'claro' u 'oscuro'
+    personal: {}             // qué categorías/opciones del registro se ven y en qué orden (ver campos.js)
   };
 
-  const e = { MESES, MES_CORTO, DEFECTO, FALLO, dias: {}, ajustes: { ...DEFECTO }, pred: null, hist: null, emb: null, vista: 'hoy', vistas: {} };
+  // vistas: las 4 pestañas.  paginas: las "ventanas" dentro de Ajustes (cada archivo registra la suya).
+  const e = { MESES, MES_CORTO, DEFECTO, FALLO, dias: {}, ajustes: { ...DEFECTO }, pred: null, hist: null, emb: null, vista: 'hoy', vistas: {}, paginas: {} };
   const pad = n => String(n).padStart(2, '0');
 
   e.$ = id => document.getElementById(id);
@@ -44,6 +47,13 @@ const E = (() => {
     const t = new Date(a, m - 1, d).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
     return t[0].toUpperCase() + t.slice(1);
   };
+  // Tema: 'auto' no pone nada (manda el iPhone); 'claro'/'oscuro' fuerzan los colores con <html data-tema="...">.
+  // Además se copia en localStorage para que el script de index.html lo aplique ANTES de pintar y no haya parpadeo.
+  e.aplicarTema = tema => {
+    const t = tema === 'claro' || tema === 'oscuro' ? tema : 'auto';
+    if (t === 'auto') document.documentElement.removeAttribute('data-tema'); else document.documentElement.dataset.tema = t;
+    try { localStorage.setItem('emilia-tema', t); } catch (err) { /* sin almacenamiento: solo se pierde el anti-parpadeo */ }
+  };
   e.avisar = texto => { const el = e.$('aviso'); el.textContent = texto; el.hidden = !texto; };
 
   // ---------- leer todo de la base de datos ----------
@@ -58,6 +68,7 @@ const E = (() => {
       if (n.cambio) migrar.push(n.reg);
     });
     e.ajustes = { ...DEFECTO, ...aj };
+    e.aplicarTema(e.ajustes.tema);
     if (migrar.length) { try { await BD.guardarVarios(migrar); } catch (err) { /* se reintentará en la próxima carga */ } }
     e.calcular();
   };
@@ -105,6 +116,7 @@ const E = (() => {
   e.guardarAjuste = async (clave, valor) => {
     try { await BD.setAjuste(clave, valor); } catch (err) { e.avisar(FALLO); return; }
     e.ajustes[clave] = valor;
+    if (clave === 'tema') e.aplicarTema(valor);
     e.calcular();
     e.pintar();
   };

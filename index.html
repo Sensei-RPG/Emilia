@@ -12,13 +12,21 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Emilia">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  // Aplica el tema elegido ANTES de que se pinte nada (si no, se vería un parpadeo claro/oscuro al abrir)
+  try { var t = localStorage.getItem('emilia-tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.setAttribute('data-tema', t); } catch (e) {}
+</script>
 <style>
-  :root { --bg:#fdf2f4; --hoja:#fff; --ink:#3a1f2b; --mut:#8c6a77; --acc:#c2395f; --on:#fff; --line:#f0d6de;
+  :root { --bg:#fdf2f4; --hoja:#fff; --ink:#3a1f2b; --mut:#76546a; --acc:#c2395f; --on:#fff; --line:#f0d6de;
           --pre:rgba(194,57,95,.14); --fer:#6b5ccf; --fer-suave:rgba(107,92,207,.16); --on-fer:#fff; --aviso:#fff4d6; --aviso-ink:#5c4300; --sw-off:#cdb5be; }
+  /* Tema: sin <html data-tema> manda el iPhone; data-tema="oscuro" o "claro" lo fuerzan */
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#1c1217; --hoja:#291c23; --ink:#f7e8ee; --mut:#b794a3; --acc:#ee7d9f; --on:#2b0f1b; --line:#3a2830;
-            --pre:rgba(238,125,159,.2); --fer:#9d8df0; --fer-suave:rgba(157,141,240,.22); --on-fer:#1d1540; --aviso:#3a2e12; --aviso-ink:#f3dca0; --sw-off:#5e4853; }
+    :root:not([data-tema="claro"]) { --bg:#1c1217; --hoja:#291c23; --ink:#f7e8ee; --mut:#b794a3; --acc:#ee7d9f; --on:#2b0f1b; --line:#3a2830;
+            --pre:rgba(238,125,159,.2); --fer:#9d8df0; --fer-suave:rgba(157,141,240,.22); --on-fer:#1d1540; --aviso:#3a2e12; --aviso-ink:#f3dca0; --sw-off:#5e4853; color-scheme: dark; }
   }
+  :root[data-tema="oscuro"] { --bg:#1c1217; --hoja:#291c23; --ink:#f7e8ee; --mut:#b794a3; --acc:#ee7d9f; --on:#2b0f1b; --line:#3a2830;
+            --pre:rgba(238,125,159,.2); --fer:#9d8df0; --fer-suave:rgba(157,141,240,.22); --on-fer:#1d1540; --aviso:#3a2e12; --aviso-ink:#f3dca0; --sw-off:#5e4853; color-scheme: dark; }
+  :root[data-tema="claro"] { color-scheme: light; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; }
@@ -182,7 +190,50 @@
   .campo input, .campo textarea, .campo select { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
   .campo input:focus, .campo textarea:focus, .campo select:focus { outline: 2px solid var(--acc); outline-offset: 0; }
   .campo .err, .err { color: var(--acc); font-size: 14px; margin: 4px 0 0; }
+  /* iOS dibuja el campo de fecha con su propio ancho y centrado, y se veía descolocado: se anula y se alinea como los demás campos */
+  input[type="date"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; margin-left: 0; margin-right: 0; text-align: left; }
+  input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  input[type="date"]::-webkit-datetime-edit { padding: 0; }
+
+  /* ---------- Ajustes en páginas ---------- */
+  .cab-pag { margin: -8px 0 4px -8px; }
+  .atras { border: 0; background: none; color: var(--acc); font-weight: 600; font-size: 17px; padding: 10px 8px; min-height: 44px; }
+  .bloque { background: var(--hoja); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; margin: 0 0 16px; }
+  .bloque .t { font-weight: 600; margin-bottom: 8px; }
+  .seg { display: flex; background: var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button { flex: 1; border: 0; background: none; border-radius: 10px; min-height: 40px; font-weight: 600; color: var(--mut); }
+  .seg button[aria-pressed="true"] { background: var(--hoja); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .lista-nav { list-style: none; margin: 0 0 16px; padding: 0; background: var(--hoja); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .lista-nav li + li { border-top: 1px solid var(--line); }
+  .fila-nav { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 16px; border: 0; background: none; text-align: left; }
+  .fila-nav .t { flex: 1; font-weight: 600; }
+  .fila-nav .res { color: var(--mut); font-size: 15px; text-align: right; }
+  .fila-nav .chev { color: var(--mut); font-size: 22px; }
+  .lista-pers { list-style: none; margin: 0 0 16px; padding: 0; background: var(--hoja); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .lista-pers li { display: flex; align-items: center; gap: 2px; padding: 0 4px; min-height: 56px; }
+  .lista-pers li + li { border-top: 1px solid var(--line); }
+  .lista-pers li.oculta .nombre { opacity: .5; }
+  .lista-pers .nombre { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 6px 8px; min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+  .lista-pers .nombre small { color: var(--mut); font-size: 13px; line-height: 1.25; }
+  .lista-pers .nombre.fijo { cursor: default; }
+  .ic-btn { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--acc); display: flex; align-items: center; justify-content: center; border-radius: 12px; }
+  .ic-hueco { flex: none; width: 44px; height: 44px; }
+  .ic-btn:disabled { opacity: .25; cursor: default; }
+  .ic-btn[aria-pressed="false"] { color: var(--mut); }
+  .ic-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .fila-anadir { display: flex; gap: 8px; align-items: stretch; }
+  .fila-anadir input { flex: 1; min-width: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+  .fila-anadir .btn { min-height: 0; }
+  .vista-previa { list-style: none; margin: 0 0 8px; padding: 0; font-size: 15px; }
+  .vista-previa li { padding: 6px 0; border-top: 1px solid var(--line); }
+  .vista-previa li.err { color: var(--acc); font-weight: 600; }
+  .hist-r li { padding: 0; }
+  .hist-b { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border: 0; background: none; text-align: left; }
+  .hist-b .d { text-align: right; color: var(--mut); font-size: 15px; }
+  .hist-b .chev { color: var(--mut); font-size: 20px; margin-left: 4px; }
   .err-hoja { color: var(--acc); font-weight: 600; margin: 8px 0 0; }
+  .msg { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--line); font-size: 15px; }
+  .msg.error { background: none; border: 1px solid var(--acc); color: var(--acc); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -205,6 +256,12 @@
       <path fill="var(--c2)" d="M12 8.2l1.1 2.7 2.7 1.1-2.7 1.1L12 15.8l-1.1-2.7L8.2 12l2.7-1.1z"/>
     </symbol>
     <!-- iconos de las pestañas -->
+    <!-- iconos de los botones de Personalizar -->
+    <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-ojo-no" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5c2.1 0 3.9.7 5.4 1.6M22 12s-3.6 6.5-10 6.5c-2.1 0-3.9-.7-5.4-1.6"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></symbol>
+    <symbol id="i-arriba" viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></symbol>
+    <symbol id="i-abajo" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-t-hoy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-t-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
     <symbol id="i-t-ana" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
@@ -246,11 +303,11 @@
 <!-- Hoja 2: anotar una regla que ya pasó (de tal día a tal día) -->
 <section class="hoja" id="hoja-regla" hidden role="dialog" aria-modal="true" aria-label="Anotar regla pasada">
   <div class="hoja-cab">
-    <h2>Anotar una regla pasada</h2>
+    <h2 id="rp-titulo">Anotar una regla pasada</h2>
     <button class="cerrar" id="cerrar-regla" aria-label="Cerrar">✕</button>
   </div>
   <div class="cuerpo">
-    <p class="peq">Elige el primer y el último día. Los días que ya tengan flujo anotado se respetan; los vacíos se rellenan con el flujo elegido.</p>
+    <p class="peq" id="rp-ayuda">Elige el primer y el último día. Los días que ya tengan flujo anotado se respetan; los vacíos se rellenan con el flujo elegido.</p>
     <label class="campo">Primer día
       <input type="date" id="rp-inicio"></label>
     <label class="campo">Último día
@@ -260,6 +317,7 @@
         <option>Manchado</option><option>Ligero</option><option selected>Medio</option><option>Abundante</option>
       </select></label>
     <p class="err-hoja" id="rp-err" role="alert" hidden></p>
+    <button class="btn peligro" id="rp-borrar" hidden style="width:100%;margin-top:8px">Borrar esta regla</button>
   </div>
   <div class="acciones">
     <button id="rp-cancelar">Cancelar</button>
@@ -267,14 +325,41 @@
   </div>
 </section>
 
+<!-- Hoja 3: añadir varias reglas de golpe -->
+<section class="hoja" id="hoja-varias" hidden role="dialog" aria-modal="true" aria-label="Añadir varias reglas">
+  <div class="hoja-cab">
+    <h2>Añadir varias reglas</h2>
+    <button class="cerrar" id="cerrar-varias" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="cuerpo">
+    <p class="peq">Escribe el primer día de cada regla, una por línea (por ejemplo 15/03/2026). Si alguna dura distinto, pon los días detrás: 10/05/2026 6.</p>
+    <label class="campo">Fechas de inicio
+      <textarea id="vr-texto" rows="6" placeholder="15/03/2026&#10;12/04/2026&#10;10/05/2026 6" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea></label>
+    <label class="campo">Duración habitual (días)
+      <input type="text" inputmode="numeric" id="vr-dur" value="5"></label>
+    <label class="campo">Flujo para los días vacíos
+      <select id="vr-flujo"><option>Manchado</option><option>Ligero</option><option selected>Medio</option><option>Abundante</option></select></label>
+    <div id="vr-prev"></div>
+    <p class="err-hoja" id="vr-err" role="alert" hidden></p>
+  </div>
+  <div class="acciones">
+    <button id="vr-cancelar">Cancelar</button>
+    <button id="vr-guardar" class="prim" disabled>Guardar</button>
+  </div>
+</section>
+
 <script src="db.js"></script>
 <script src="campos.js"></script>
+<script src="cripto.js"></script>
 <script src="prediccion.js"></script>
 <script src="ui.js"></script>
 <script src="registro.js"></script>
+<script src="reglas.js"></script>
 <script src="calendario.js"></script>
 <script src="hoy.js"></script>
 <script src="analisis.js"></script>
+<script src="personalizar.js"></script>
+<script src="copia.js"></script>
 <script src="ajustes.js"></script>
 <script src="app.js"></script>
 </body>

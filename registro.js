@@ -5,16 +5,18 @@
 (() => {
   const { $, esc } = E;
   let ed = null;            // día abierto: { fecha, reg, errores: { id: texto } }
+  let edicionRegla = null;  // regla que se está editando desde el Historial: { ini, fin } (null = regla nueva)
 
-  const abierta = () => !$('hoja').hidden || !$('hoja-regla').hidden;
+  const HOJAS = ['hoja', 'hoja-regla', 'hoja-varias'];
+  const abierta = () => HOJAS.some(h => !$(h).hidden);
   function mostrar(idHoja) {
     $('fondo').hidden = false; $(idHoja).hidden = false;
     document.body.classList.add('con-hoja');
   }
   function cerrar() {
-    $('fondo').hidden = true; $('hoja').hidden = true; $('hoja-regla').hidden = true;
+    $('fondo').hidden = true; HOJAS.forEach(h => { $(h).hidden = true; });
     document.body.classList.remove('con-hoja');
-    ed = null;
+    ed = null; edicionRegla = null;
   }
 
   // ---------- Hoja 1: registro del día ----------
@@ -25,17 +27,20 @@
     return reg[c.id] !== undefined ? 1 : 0;
   };
 
-  // Lista de secciones a mostrar. Los campos numéricos seguidos se agrupan en "Medidas y hábitos".
+  // Categorías que se muestran según "Personalizar registro" (ajuste 'personal'), en el orden elegido.
+  // Una categoría u opción OCULTA solo aparece si ese día ya tiene datos en ella (así nunca se esconde algo guardado).
+  const cuentaU = (reg, u) => (u.tipo === 'medidas' ? u.campos.filter(c => cuenta(reg, c)).length : cuenta(reg, u.campo));
   function secciones(reg) {
-    const out = [];
-    Campos.CAMPOS.forEach(c => {
-      if (c.solo === 'peri' && !E.ajustes.perimenopausia && !cuenta(reg, c)) return;   // categoría oculta salvo modo perimenopausia
-      if (c.tipo === 'numero') {
-        const ult = out[out.length - 1];
-        if (ult && ult.grupo) ult.campos.push(c); else out.push({ grupo: true, titulo: 'Medidas y hábitos', campos: [c] });
-      } else out.push(c);
-    });
-    return out;
+    return Campos.unidadesEfectivas(E.ajustes.personal).filter(({ u, oculta }) => {
+      if (u.solo === 'peri' && !E.ajustes.perimenopausia && !cuentaU(reg, u)) return false;   // categoría de perimenopausia solo con el modo activado
+      return !oculta || cuentaU(reg, u) > 0;
+    }).map(x => x.u);
+  }
+  function opcionesVisibles(u, reg) {
+    const sel = valorDe(reg, u.campo);
+    const lista = Campos.opcionesEfectivas(u, E.ajustes.personal).filter(o => !o.oculta || sel.includes(o.v));
+    sel.forEach(v => { if (!lista.some(o => o.v === v)) lista.push({ v, t: v }); });   // valor guardado que ya no está en la lista (opción propia borrada): se ve para poder quitarlo
+    return lista;
   }
 
   const chip = (c, o, sel) =>
@@ -43,22 +48,24 @@
 
   function pintarFormulario() {
     const reg = ed.reg;
-    $('campos').innerHTML = secciones(reg).map(s => {
-      if (s.grupo) {
-        const n = s.campos.filter(c => cuenta(reg, c)).length;
-        const cuerpo = s.campos.map(c =>
+    $('campos').innerHTML = secciones(reg).map(u => {
+      const n = cuentaU(reg, u);
+      if (u.tipo === 'medidas') {
+        const campos = Campos.opcionesEfectivas(u, E.ajustes.personal).filter(o => !o.oculta || reg[o.v] !== undefined).map(o => Campos.porId[o.v]);
+        if (!campos.length) return '';
+        const cuerpo = campos.map(c =>
           `<label class="campo">${esc(c.titulo)}<input type="text" inputmode="decimal" data-tipo="numero" data-campo="${c.id}" value="${reg[c.id] ?? ''}"><span class="err" data-err="${c.id}" hidden></span></label>`).join('');
-        return `<details class="cat" data-cat="medidas"${n ? ' open' : ''}><summary><span>${s.titulo}<span class="cuenta" ${n ? '' : 'hidden'}>${n}</span></span></summary><div class="cat-cuerpo">${cuerpo}</div></details>`;
+        return `<details class="cat" data-cat="medidas"${n ? ' open' : ''}><summary><span>${u.titulo}<span class="cuenta" ${n ? '' : 'hidden'}>${n}</span></span></summary><div class="cat-cuerpo">${cuerpo}</div></details>`;
       }
-      const n = cuenta(reg, s);
+      const c = u.campo;
       let cuerpo;
-      if (s.tipo === 'uno' || s.tipo === 'varios') {
-        const sel = valorDe(reg, s);
-        cuerpo = `<div class="chips">${s.opciones.map(o => chip(s, o, sel)).join('')}</div>`;
+      if (u.tipo === 'chips') {
+        const sel = valorDe(reg, c);
+        cuerpo = `<div class="chips">${opcionesVisibles(u, reg).map(o => chip(c, o, sel)).join('')}</div>`;
       } else {
-        cuerpo = `<label class="campo"><textarea rows="3" data-campo="${s.id}" aria-label="${esc(s.titulo)}">${esc(reg[s.id] || '')}</textarea></label>`;
+        cuerpo = `<label class="campo"><textarea rows="3" data-campo="${c.id}" aria-label="${esc(c.titulo)}">${esc(reg[c.id] || '')}</textarea></label>`;
       }
-      return `<details class="cat" data-cat="${s.id}"${n || s.abierto ? ' open' : ''}><summary><span>${esc(s.titulo)}<span class="cuenta" ${n ? '' : 'hidden'}>${n}</span></span></summary><div class="cat-cuerpo">${cuerpo}</div></details>`;
+      return `<details class="cat" data-cat="${c.id}"${n || c.abierto ? ' open' : ''}><summary><span>${esc(c.titulo)}<span class="cuenta" ${n ? '' : 'hidden'}>${n}</span></span></summary><div class="cat-cuerpo">${cuerpo}</div></details>`;
     }).join('');
   }
 
@@ -154,12 +161,21 @@
     await E.refrescar();
   });
 
-  // ---------- Hoja 2: regla pasada ----------
-  function abrirRegla() {
+  // ---------- Hoja 2: regla pasada, o editar una regla del Historial ----------
+  //   abrirRegla()               -> regla nueva (de tal día a tal día)
+  //   abrirRegla({ ini, fin })   -> editar o borrar una regla que ya existe
+  const AYUDA_NUEVA = 'Elige el primer y el último día. Los días que ya tengan flujo anotado se respetan; los vacíos se rellenan con el flujo elegido.';
+  const AYUDA_EDITAR = 'Cambia el primer o el último día. Los días que dejan de ser regla pierden solo la marca de regla: lo demás que anotaste se conserva.';
+  function abrirRegla(periodo) {
     const h = E.hoy();
+    edicionRegla = periodo || null;
     $('rp-inicio').max = h; $('rp-fin').max = h;
-    $('rp-inicio').value = ''; $('rp-fin').value = '';
+    $('rp-inicio').value = periodo ? periodo.ini : ''; $('rp-fin').value = periodo ? periodo.fin : '';
     $('rp-flujo').value = 'Medio';
+    $('rp-titulo').textContent = periodo ? 'Editar regla' : 'Anotar una regla pasada';
+    $('rp-ayuda').textContent = periodo ? AYUDA_EDITAR : AYUDA_NUEVA;
+    $('rp-guardar').textContent = periodo ? 'Guardar cambios' : 'Guardar regla';
+    $('rp-borrar').hidden = !periodo;
     $('rp-err').hidden = true;
     mostrar('hoja-regla');
   }
@@ -180,13 +196,34 @@
     const msg = validarRegla(ini, fin, E.hoy());
     $('rp-err').textContent = msg; $('rp-err').hidden = !msg;
     if (msg) return;
-    const lista = [];
-    for (let f = ini; f <= fin; f = E.suma(f, 1)) {
-      const previo = E.dias[f];
-      if (previo && previo.regla) continue;               // lo que ya estaba anotado se respeta
-      lista.push({ ...(previo || { fecha: f }), regla: flujo });
-    }
-    try { if (lista.length) await BD.guardarVarios(lista); } catch (e) { cerrar(); E.avisar(E.FALLO); return; }
+    const viejo = edicionRegla;
+    try {
+      if (viejo) {                                          // editar: quita la marca a los días que salen y la pone a los nuevos
+        const op = Reglas.edicion(E.dias, viejo, { ini, fin }, flujo);
+        await BD.aplicar(op.guardar, op.borrar);
+      } else {
+        const lista = [];
+        for (let f = ini; f <= fin; f = E.suma(f, 1)) {
+          const previo = E.dias[f];
+          if (previo && previo.regla) continue;             // lo que ya estaba anotado se respeta
+          lista.push({ ...(previo || { fecha: f }), regla: flujo });
+        }
+        if (lista.length) await BD.guardarVarios(lista);
+      }
+    } catch (e) { cerrar(); E.avisar(E.FALLO); return; }
+    cerrar();
+    await E.refrescar();
+  });
+
+  $('rp-borrar').addEventListener('click', async () => {
+    const viejo = edicionRegla;
+    if (!viejo) return;
+    const r = Reglas.rachaDe(E.dias, viejo.ini, viejo.fin);
+    if (!confirm(`¿Borrar la regla del ${E.corta(r.ini)} al ${E.corta(r.fin)}? Se quita la marca de regla de esos días; ánimo, síntomas, notas… se conservan.`)) return;
+    try {
+      const op = Reglas.edicion(E.dias, viejo, null, 'Medio');
+      await BD.aplicar(op.guardar, op.borrar);
+    } catch (e) { cerrar(); E.avisar(E.FALLO); return; }
     cerrar();
     await E.refrescar();
   });
@@ -197,5 +234,5 @@
   $('fondo').onclick = cerrar;
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && abierta()) cerrar(); });
 
-  E.registro = { abrir, abrirRegla, cerrar, abierta };
+  E.registro = { abrir, abrirRegla, mostrar, cerrar, abierta };
 })();

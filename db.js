@@ -55,6 +55,11 @@ const BD = (() => {
     guardarDia: dia => transaccion([DIAS], 'readwrite', s => s[DIAS].put(dia)),
     // Guarda varios días de golpe (todos o ninguno)
     guardarVarios: lista => transaccion([DIAS], 'readwrite', s => { lista.forEach(d => s[DIAS].put(d)); }),
+    // Guarda unos días y borra otros en UNA transacción (editar o borrar una regla entera): todo o nada
+    aplicar: (guardar, borrar) => transaccion([DIAS], 'readwrite', s => {
+      guardar.forEach(d => s[DIAS].put(d));
+      borrar.forEach(f => s[DIAS].delete(f));
+    }),
     leerDia: fecha => transaccion([DIAS], 'readonly', s => s[DIAS].get(fecha)),
     borrarDia: fecha => transaccion([DIAS], 'readwrite', s => s[DIAS].delete(fecha)),
     listarRango: (desde, hasta) => transaccion([DIAS], 'readonly', s => s[DIAS].getAll(IDBKeyRange.bound(desde, hasta))),

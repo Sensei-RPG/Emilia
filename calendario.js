@@ -31,7 +31,10 @@
         <li>${Campos.icono('sinproteccion')}Sin protección</li>
         <li>${Campos.icono('masturbacion')}Masturbación</li>
       </ul>
-      <button class="btn" id="cal-regla" style="width:100%;margin-top:20px">Anotar una regla pasada</button>
+      <div class="btns" style="margin-top:20px">
+        <button class="btn" id="cal-regla">Anotar una regla pasada</button>
+        <button class="btn" id="cal-varias">Añadir varias reglas de golpe</button>
+      </div>
       <p class="note">Toca un día para anotar cómo te sientes.</p>`;
   }
 
@@ -49,6 +52,7 @@
     else if (id === 'cal-sig') mover(1);
     else if (id === 'cal-hoy') { const h = new Date(); ver = { a: h.getFullYear(), m: h.getMonth() }; pintar(); }
     else if (id === 'cal-regla') E.registro.abrirRegla();
+    else if (id === 'cal-varias') E.reglas.abrirVarias();
   });
 
   E.vistas.calendario = { pintar };

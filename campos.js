@@ -102,6 +102,93 @@ const Campos = (() => {
     return porId.sexo.opciones.map(o => o.v).filter(v => s.includes(v) && ICONO_DE[v]).map(v => ICONO_DE[v]);
   }
 
-  return { CAMPOS, porId, total, normalizarDia, sanearDia, fechaValida, icono, iconosDia, ICONO_DE, ETIQUETA };
+  // ---------- personalizar el registro (V7) ----------
+  // Las preferencias de la usuaria (qué se ve y en qué orden) se guardan en UN ajuste llamado "personal":
+  //   { ordenCats: [ids], catsOcultas: [ids], opcOrden: { idCat: [valores] }, opcOcultas: { idCat: [valores] },
+  //     opcPropias: { idCat: [textos] } }
+  // Ocultar NO borra datos: un día que ya tiene algo en una categoría u opción oculta lo sigue mostrando.
+
+  // "Unidades" = lo que la usuaria ve como categorías. Los campos numéricos forman una sola: "Medidas y hábitos".
+  const UNIDADES = [];
+  CAMPOS.forEach(c => {
+    if (c.tipo === 'numero') {
+      let m = UNIDADES.find(u => u.id === 'medidas');
+      if (!m) { m = { id: 'medidas', titulo: 'Medidas y hábitos', tipo: 'medidas', campos: [] }; UNIDADES.push(m); }
+      m.campos.push(c);
+    } else UNIDADES.push({ id: c.id, titulo: c.titulo, tipo: c.tipo === 'texto' ? 'texto' : 'chips', campo: c, solo: c.solo, fija: c.id === 'regla' });
+  });
+  const unidadPorId = {}; UNIDADES.forEach(u => { unidadPorId[u.id] = u; });
+  // 'Regla' no se oculta ni se cambia: la app la usa para calcular tu ciclo
+  const puedeAnadir = u => u.tipo === 'chips' && !u.fija;
+  const tieneOpciones = u => (u.tipo === 'chips' && !u.fija) || u.tipo === 'medidas';
+  const MAX_PROPIAS = 30, MAX_TEXTO = 30;
+
+  const textos = x => (Array.isArray(x) ? x.filter(s => typeof s === 'string' && s.length > 0 && s.length <= 40) : []);
+  // Ordena 'base' según 'orden' (los que no estén en 'orden' se añaden al final, en su orden normal)
+  function ordenar(base, orden) {
+    const existe = new Set(base), out = [];
+    textos(orden).forEach(k => { if (existe.has(k) && !out.includes(k)) out.push(k); });
+    base.forEach(k => { if (!out.includes(k)) out.push(k); });
+    return out;
+  }
+
+  // Todas las categorías, ya ordenadas, con su estado: [{ u, oculta }]
+  function unidadesEfectivas(prefs) {
+    const p = prefs || {}, ocultas = new Set(textos(p.catsOcultas));
+    return ordenar(UNIDADES.map(u => u.id), p.ordenCats).map(id => ({ u: unidadPorId[id], oculta: !unidadPorId[id].fija && ocultas.has(id) }));
+  }
+
+  // Opciones de una categoría, ordenadas e incluyendo las ocultas y las propias: [{ v, t, icono?, propia?, oculta }]
+  function opcionesEfectivas(u, prefs) {
+    const p = prefs || {};
+    let base;
+    if (u.tipo === 'medidas') base = u.campos.map(c => ({ v: c.id, t: c.titulo }));
+    else if (u.tipo === 'chips') {
+      base = u.campo.opciones.map(o => ({ v: o.v, t: o.v, icono: o.icono }));
+      if (puedeAnadir(u)) textos(p.opcPropias && p.opcPropias[u.id]).forEach(v => { if (!base.some(o => o.v === v)) base.push({ v, t: v, propia: true }); });
+    } else return [];
+    const ocultas = new Set(u.fija ? [] : textos(p.opcOcultas && p.opcOcultas[u.id]));
+    const porV = {}; base.forEach(o => { porV[o.v] = o; });
+    return ordenar(base.map(o => o.v), p.opcOrden && p.opcOrden[u.id]).map(v => ({ ...porV[v], oculta: ocultas.has(v) }));
+  }
+
+  // '' si el texto sirve como opción propia nueva; si no, el motivo
+  function validarPropia(texto, u, prefs) {
+    const t = typeof texto === 'string' ? texto.trim() : '';
+    if (!puedeAnadir(u)) return 'En esta categoría no se pueden añadir opciones.';
+    if (!t) return 'Escribe el nombre de la opción.';
+    if (t.length > MAX_TEXTO) return `Máximo ${MAX_TEXTO} caracteres.`;
+    const propias = textos(prefs && prefs.opcPropias && prefs.opcPropias[u.id]);
+    if (propias.length >= MAX_PROPIAS) return `Máximo ${MAX_PROPIAS} opciones propias por categoría.`;
+    if (opcionesEfectivas(u, prefs).some(o => o.v.toLowerCase() === t.toLowerCase())) return 'Ya existe una opción con ese nombre.';
+    return '';
+  }
+
+  // Limpia unas preferencias que vienen de fuera (copia de seguridad): solo ids conocidos, textos válidos
+  function sanearPrefs(x) {
+    const a = x && typeof x === 'object' ? x : {}, out = {};
+    const ids = textos(a.ordenCats).filter(id => unidadPorId[id]);
+    if (ids.length) out.ordenCats = [...new Set(ids)];
+    const co = textos(a.catsOcultas).filter(id => unidadPorId[id] && !unidadPorId[id].fija);
+    if (co.length) out.catsOcultas = [...new Set(co)];
+    ['opcOrden', 'opcOcultas', 'opcPropias'].forEach(k => {
+      const src = a[k];
+      if (!src || typeof src !== 'object') return;
+      const res = {};
+      Object.keys(src).forEach(id => {
+        const u = unidadPorId[id];
+        if (!u || !tieneOpciones(u) || (k === 'opcPropias' && !puedeAnadir(u))) return;
+        let l = textos(src[id]).slice(0, 100);
+        if (k === 'opcPropias') l = l.filter(t => t.length <= MAX_TEXTO && t.trim() === t).slice(0, MAX_PROPIAS);
+        l = [...new Set(l)];
+        if (l.length) res[id] = l;
+      });
+      if (Object.keys(res).length) out[k] = res;
+    });
+    return out;
+  }
+
+  return { CAMPOS, porId, total, normalizarDia, sanearDia, fechaValida, icono, iconosDia, ICONO_DE, ETIQUETA,
+    UNIDADES, unidadPorId, puedeAnadir, tieneOpciones, unidadesEfectivas, opcionesEfectivas, validarPropia, sanearPrefs };
 })();
 if (typeof module !== 'undefined') module.exports = Campos;
