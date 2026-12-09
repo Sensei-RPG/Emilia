@@ -82,8 +82,24 @@
       return `<h3 class="peq" style="margin:12px 0 4px">${titulo}</h3><ul class="frec">${top.map(([k, n]) =>
         `<li><span class="t">${esc(k)}</span><span class="b"><i style="width:${Math.round(n / m * 100)}%"></i></span><span class="v">${n}</span></li>`).join('')}</ul>`;
     };
-    const t = bloque('Ánimo', 'animo') + bloque('Síntomas', 'sintomas') + bloque('Flujo vaginal', 'moco');
+    const t = bloque('Ánimo', 'animo') + bloque('Síntomas', 'sintomas') + bloque('Detalles del sangrado', 'sangrado') + bloque('Flujo vaginal', 'moco');
     return t || '<p class="peq">Anota ánimo, síntomas o flujo y aquí verás lo que más se repite.</p>';
+  }
+
+  // ---------- precisión de las predicciones (la app se "examina" con tu historial) ----------
+  function precision() {
+    const r = E.precision(), d = x => `${num(x)} ${x === 1 ? 'día' : 'días'}`;
+    if (!r.n) return '<p class="peq">Cuando tengas unos 4 ciclos anotados, aquí verás cuánto se habría equivocado la app con tus propios datos.</p>';
+    const fiable = r.n >= 6 ? '' : `<p class="peq">Solo hay ${r.n} ${r.n === 1 ? 'ciclo' : 'ciclos'} para la prueba: el resultado todavía es poco fiable.</p>`;
+    const filas = [['Emilia', r.mae, true], ['Media simple de tus ciclos', r.maeMedia], ['Siempre 28 días', r.mae28]]
+      .map(([t, v, ours]) => `<li><span class="t">${t}</span><span class="b"><i style="width:${Math.max(4, Math.round(v / Math.max(r.mae, r.maeMedia, r.mae28, 0.1) * 100))}%${ours ? '' : ';opacity:.45'}"></i></span><span class="v">${num(v)}</span></li>`).join('');
+    const sen = r.conSenales.n >= 1
+      ? `<p class="peq">En ${r.conSenales.n} ${r.conSenales.n === 1 ? 'ciclo' : 'ciclos'} con test de ovulación o temperatura, predecir la regla a mitad de ciclo tuvo un error de <b>${d(r.conSenales.maeCon)}</b> usando esas señales, frente a <b>${d(r.conSenales.maeSin)}</b> sin ellas.</p>` : '';
+    return `<p style="margin:0 0 4px"><b>Error medio: ${d(r.mae)}</b></p>
+      <p class="peq" style="margin:0 0 8px">Acertó con un margen de ±2 días en ${r.dentro2} de ${r.n} ciclos (±1 día en ${r.dentro1}). Se mide prediciendo cada regla pasada solo con lo que sabías entonces.</p>
+      <ul class="frec">${filas}</ul><p class="peq" style="margin:-6px 0 8px">Días de error medio (menos es mejor).</p>
+      ${sen}${fiable}
+      <button class="btn" data-acc="calculo" style="width:100%;margin-top:6px">Cómo se calcula tu predicción</button>`;
   }
 
   // ---------- historial ----------
@@ -92,7 +108,8 @@
     if (!l.length) return '<p class="peq">Todavía no hay reglas anotadas.</p>';
     // Cada regla es un botón: al tocarla se abre la hoja para editarla o borrarla entera
     return `<p class="peq" style="margin:0 0 6px">Toca una regla para editarla o borrarla.</p><ul class="hist hist-r">${l.slice(0, 36).map(x => {
-      const dcha = x.enCurso ? 'En curso' : x.valido ? `Ciclo de ${nDias(x.largoCiclo)}` : `${nDias(x.largoCiclo)} · no cuenta`;
+      const dcha = x.enCurso ? 'En curso' : x.valido ? `Ciclo de ${nDias(x.largoCiclo)}${x.estado === 'largo' ? ' · largo confirmado' : ''}`
+        : x.hueco ? `${nDias(x.largoCiclo)} · ¿falta una regla?` : `${nDias(x.largoCiclo)} · no cuenta`;
       return `<li><button class="hist-b" data-reg-ini="${x.inicio}" data-reg-fin="${x.fin}" aria-label="Editar la regla del ${E.rango(x.inicio, x.fin)}"><span><b>${E.rango(x.inicio, x.fin)}</b><br><span class="peq">${nDias(x.duracion)} de regla</span></span><span class="d">${dcha}<span class="chev">›</span></span></button></li>`;
     }).join('')}</ul>${l.length > 36 ? '<p class="peq">Solo se muestran las 36 reglas más recientes.</p>' : ''}`;
   }
@@ -111,6 +128,8 @@
       <p class="peq" style="margin-top:8px">${h.n} ${h.n === 1 ? 'ciclo válido' : 'ciclos válidos'}. Los ciclos de menos de 18 días o con huecos en los datos no se cuentan.</p>
       <h2 class="sec">Duración de tus ciclos</h2>
       <div class="tarjeta" style="margin-top:0">${graficaCiclos()}</div>
+      <h2 class="sec">Precisión de las predicciones</h2>
+      <div class="tarjeta" style="margin-top:0">${precision()}</div>
       <h2 class="sec">Temperatura basal</h2>
       <div class="tarjeta" style="margin-top:0">${graficaTemperatura()}</div>
       <h2 class="sec">Lo más frecuente · últimos 90 días</h2>
@@ -123,6 +142,7 @@
   raiz.addEventListener('click', e => {
     const r = e.target.closest('[data-reg-ini]');
     if (r) { E.registro.abrirRegla({ ini: r.dataset.regIni, fin: r.dataset.regFin }); return; }
+    if (e.target.closest('[data-acc=calculo]')) { E.irA('ajustes'); E.ajustesAbrir('calculo'); return; }
     const t = e.target.closest('[data-g]');
     if (!t) return;
     const el = $(t.dataset.g === 'ciclos' ? 'lec-ciclos' : 'lec-temp');

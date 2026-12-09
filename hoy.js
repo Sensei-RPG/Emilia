@@ -54,13 +54,13 @@
       if (peri) return [`Llevas ${nDias(p.diasSinRegla)} sin regla`, 'En la perimenopausia es habitual. Anótala cuando vuelva.'];
       return ['Hace tiempo que no anotas una regla', 'Anota la última para recuperar las predicciones.'];
     }
-    if (p.estado === 'enRegla') return [`Día ${p.diaRegla} de tu regla`, `Próxima regla: ${corta(p.proxima.inicio)} (±${nDias(p.proxima.margen)})`];
+    if (p.estado === 'enRegla') return [`Día ${p.diaRegla} de tu regla`, `Próxima regla: ${corta(p.proxima.inicio)} (${E.entre(p.proxima.desde, p.proxima.hasta)})`];
     if (p.estado === 'retraso') {
       if (peri) return [`Llevas ${nDias(sinRegla())} sin regla`, 'Los ciclos pueden alargarse. Si te baja, anótala.'];
       return [`Retraso de ${nDias(p.retraso)}`, 'Si ya te ha bajado, anótalo y las predicciones se actualizan.'];
     }
-    if (p.diasHastaRegla === 0) return ['Tu regla debería llegar hoy', `Margen de ±${nDias(p.proxima.margen)}`];
-    return [p.diasHastaRegla === 1 ? 'Próxima regla mañana' : `Próxima regla en ${nDias(p.diasHastaRegla)}`, `${corta(p.proxima.inicio)} (±${nDias(p.proxima.margen)})`];
+    if (p.diasHastaRegla === 0) return ['Tu regla debería llegar hoy', `Puede llegar ${E.entre(p.proxima.desde, p.proxima.hasta)}`];
+    return [p.diasHastaRegla === 1 ? 'Próxima regla mañana' : `Próxima regla en ${nDias(p.diasHastaRegla)}`, `${corta(p.proxima.inicio)} (${E.entre(p.proxima.desde, p.proxima.hasta)})`];
   }
 
   // ---------- tira de 7 días ----------
@@ -84,7 +84,31 @@
     return n > 30 ? `<div class="banner">Hace ${nDias(n)} de tu última copia de seguridad.<button data-acc="copia">Hacer copia</button></div>` : '';
   }
 
+  // ¿Falta una regla por anotar? Si entre dos reglas hay un hueco mucho más largo que tu ciclo normal, se pregunta (la última sospecha)
+  function bannerHueco() {
+    const lista = (E.hist.huecos || []).filter(h => E.dif(h.inicio, E.hoy()) <= 400);
+    const h = lista[lista.length - 1];
+    if (!h || E.emb) return '';
+    const sig = E.suma(h.inicio, h.largoCiclo), faltan = h.faltan || 1;
+    const max = E.ajustes.perimenopausia ? 120 : 60;
+    return `<div class="banner hueco" role="group" aria-label="Posible regla sin anotar">
+      <div>Entre tu regla del <b>${corta(h.inicio)}</b> y la del <b>${corta(sig)}</b> pasaron ${nDias(h.largoCiclo)}. ¿Se te olvidó anotar ${faltan === 1 ? 'una regla' : 'alguna regla'}? Mientras tanto ese ciclo no cuenta para calcular.</div>
+      <div class="banner-btns"><button data-acc="hueco-anotar" data-ini="${h.sugerida}">Anotar la que falta</button>
+        <button data-acc="hueco-ok" data-ini="${h.inicio}">${h.largoCiclo <= max ? 'Fue un ciclo largo' : 'No, ignorar'}</button></div></div>`;
+  }
+
   // ---------- tarjetas ----------
+  function tarjetaSenales() {
+    const p = E.pred, s = p.senal;
+    if (!s || !E.ajustes.fertil || E.emb) return '';
+    const hoy = E.hoy(), l = [];
+    if (s.temperatura) l.push(`Tu temperatura subió el ${corta(s.temperatura.subida)}: la ovulación se confirma <b>después</b> de ocurrir, y fue hacia el ${corta(s.temperatura.fecha)}.`);
+    if (s.lh) l.push(`Test de ovulación positivo el ${corta(s.lh.positivo)}: la ovulación suele llegar en 24-36 horas, hacia el ${corta(s.lh.fecha)}.`);
+    if (s.moco && E.dif(s.moco.ultimo, hoy) <= 3) l.push('Anotaste flujo de «clara de huevo» hace poco: suele coincidir con los días más fértiles.');
+    if (!l.length) return '';
+    return `<div class="tarjeta"><h3>Señales de este ciclo</h3>${l.map(t => `<p>${t}</p>`).join('')}
+      <p class="peq">Estas señales ajustan la ovulación y, con temperatura o test, también la próxima regla.</p></div>`;
+  }
   function tarjetaPeri() {
     if (!E.ajustes.perimenopausia) return '';
     const cont = {};
@@ -113,10 +137,16 @@
   function detalles(p) {
     if (!p.cicloEstimado) return '';
     const hoy = E.hoy(), filas = [['Día del ciclo', p.diaCiclo]];
-    filas.push(['Próxima regla', p.estado === 'retraso' ? 'Esperada hoy' : `${corta(p.proxima.inicio)} (±${nDias(p.proxima.margen)})`]);
+    filas.push(['Próxima regla', p.estado === 'retraso' ? 'Esperada hoy' : `${corta(p.proxima.inicio)} · ${E.entre(p.proxima.desde, p.proxima.hasta)}`]);
     if (E.ajustes.fertil) {
+      const ov = p.ovulacionActual;
+      if (ov && ov.nivel === 'confirmada') filas.push(['Ovulación', `${corta(ov.fecha)} · confirmada con tu temperatura`]);
+      else if (ov && ov.fuente === 'test de ovulación') filas.push(['Ovulación estimada', `${corta(ov.fecha)} · según tu test de ovulación`]);
       const fer = p.predicciones.find(x => x.fertilHasta >= hoy);
-      if (fer) { filas.push(['Ovulación estimada', corta(fer.ovulacion)]); filas.push(['Ventana fértil', rango(fer.fertilDesde, fer.fertilHasta)]); }
+      if (fer) {
+        if (!ov || ov.nivel === 'indicio') filas.push(['Ovulación estimada', `${corta(fer.ovulacion)} (±${nDias(fer.ovMargen)})`]);
+        filas.push(['Ventana fértil', rango(fer.fertilDesde, fer.fertilHasta)]);
+      }
     }
     filas.push(['Duración de la regla', nDias(p.duracion)]);
     return `<dl class="detalles">${filas.map(([k, v]) => `<div class="fila"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
@@ -144,7 +174,7 @@
 
     raiz.innerHTML = `
       <h1>Emilia</h1>
-      ${bannerCopia()}
+      ${bannerCopia()}${bannerHueco()}
       <p class="fecha-hoy">${E.diaLargo(hoy)}</p>
       <div class="anillo">${anilloSVG(p)}
         <div class="anillo-centro" aria-live="polite"><div class="anillo-titulo">${esc(titulo)}</div><div class="anillo-sub">${esc(sub)}</div></div>
@@ -152,7 +182,7 @@
       ${prob}
       <div class="btns">${botones.join('')}</div>
       ${semana()}
-      ${tarjetaEmbarazo()}${tarjetaPeri()}
+      ${tarjetaEmbarazo()}${tarjetaPeri()}${tarjetaSenales()}
       ${detalles(p)}${nota}`;
   }
 
@@ -169,6 +199,12 @@
     const acc = b.dataset.acc, hoy = E.hoy();
     if (acc === 'dia') E.registro.abrir(hoy);
     else if (acc === 'copia') { E.irA('ajustes'); E.ajustesAbrir('copia'); }
+    else if (acc === 'hueco-anotar') {
+      const ini = b.dataset.ini;
+      E.registro.abrirRegla(null, { ini, fin: E.suma(ini, Math.max(0, Math.round(E.pred.duracion || 5) - 1)) });
+    } else if (acc === 'hueco-ok') {
+      E.guardarAjuste('huecosOk', [...new Set([...(E.ajustes.huecosOk || []), b.dataset.ini])].slice(-200));
+    }
     else if (acc === 'inicio') {
       const previo = E.dias[hoy];
       const flujo = previo && previo.regla && previo.regla !== 'Manchado' ? previo.regla : 'Medio';

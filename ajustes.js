@@ -11,8 +11,8 @@
   const { $, esc, nDias } = E;
   const raiz = $('v-ajustes');
   const P = E.paginas;
-  const VERSION_NUM = 7, VERSION = 'Emilia ' + VERSION_NUM;
-  const ORDEN = ['ciclo', 'modos', 'personalizar', 'copia', 'datos', 'acerca'];   // orden de las filas del índice
+  const VERSION_NUM = 8, VERSION = 'Emilia ' + VERSION_NUM;
+  const ORDEN = ['ciclo', 'modos', 'personalizar', 'recordatorios', 'informe', 'calculo', 'copia', 'datos', 'acerca'];   // orden de las filas del índice
   let ruta = [];                                                                  // pila de páginas abiertas
 
   const actual = () => ruta[ruta.length - 1];

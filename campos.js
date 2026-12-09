@@ -4,11 +4,15 @@ const Campos = (() => {
   //  tipo 'uno'    -> se elige una opción
   //  tipo 'varios' -> se eligen varias
   //  tipo 'numero' -> se escribe un número (min/max validan)  · tipo 'texto' -> texto libre
+  //  tipo 'escala' -> un número entero de min a max con deslizador (el dolor de 0 a 10)
   //  Una opción puede llevar icono: { v: 'Protegidas', icono: 'protegida' }
   //  solo: 'peri' -> la categoría solo aparece con el modo perimenopausia activado
   const CAMPOS = [
     { id: 'regla', titulo: 'Regla', tipo: 'uno', abierto: true,
       opciones: ['Manchado', 'Ligero', 'Medio', 'Abundante'] },
+    // V8: detalles que usan los médicos para valorar si un sangrado es abundante (coágulos y cuánto dura una protección)
+    { id: 'sangrado', titulo: 'Detalles del sangrado', tipo: 'varios', opciones: [
+      'Coágulos pequeños', 'Coágulos grandes', 'Cambio cada 1–2 horas', 'Cambio cada 3–4 horas', 'Doble protección', 'Cambio por la noche'] },
     { id: 'sexo', titulo: 'Relaciones y deseo', tipo: 'varios', opciones: [
       { v: 'Protegidas', icono: 'protegida' }, { v: 'Sin protección', icono: 'sinproteccion' },
       { v: 'Masturbación', icono: 'masturbacion' }, 'Deseo alto', 'Deseo bajo'] },
@@ -24,6 +28,8 @@ const Campos = (() => {
       'Todo bien', 'Cólicos', 'Dolor de cabeza', 'Migraña', 'Hinchazón', 'Pecho sensible', 'Acné',
       'Náuseas', 'Dolor de espalda', 'Antojos', 'Insomnio', 'Dolor abdominal', 'Fatiga', 'Mareos',
       'Picor vaginal', 'Sequedad vaginal', 'Escalofríos', 'Fiebre'] },
+    // tipo 'escala' = un número entero de min a max que se elige con un deslizador (V8)
+    { id: 'dolor', titulo: 'Dolor', tipo: 'escala', min: 0, max: 10 },
     { id: 'moco', titulo: 'Flujo vaginal', tipo: 'uno', opciones: [
       'Seco', 'Pegajoso', 'Cremoso', 'Acuoso', 'Clara de huevo', 'Inusual', 'Grumoso blanco', 'Grisáceo'] },
     { id: 'digestion', titulo: 'Digestión', tipo: 'varios', opciones: [
@@ -86,6 +92,7 @@ const Campos = (() => {
         const l = v.filter(x => texto(x, 40)).slice(0, 40);
         if (l.length) out[c.id] = l;
       } else if (c.tipo === 'numero' && typeof v === 'number' && isFinite(v) && v >= c.min && v <= c.max) out[c.id] = v;
+      else if (c.tipo === 'escala' && Number.isInteger(v) && v >= c.min && v <= c.max) out[c.id] = v;
       else if (c.tipo === 'texto' && texto(v, 5000)) out[c.id] = v;
     });
     return out;
@@ -104,8 +111,8 @@ const Campos = (() => {
 
   // ---------- personalizar el registro (V7) ----------
   // Las preferencias de la usuaria (qué se ve y en qué orden) se guardan en UN ajuste llamado "personal":
-  //   { ordenCats: [ids], catsOcultas: [ids], opcOrden: { idCat: [valores] }, opcOcultas: { idCat: [valores] },
-  //     opcPropias: { idCat: [textos] } }
+  //   { ordenCats: [ids], catsOcultas: [ids], abiertas: { idCat: true|false }, opcOrden: { idCat: [valores] },
+  //     opcOcultas: { idCat: [valores] }, opcPropias: { idCat: [textos] } }
   // Ocultar NO borra datos: un día que ya tiene algo en una categoría u opción oculta lo sigue mostrando.
 
   // "Unidades" = lo que la usuaria ve como categorías. Los campos numéricos forman una sola: "Medidas y hábitos".
@@ -115,13 +122,22 @@ const Campos = (() => {
       let m = UNIDADES.find(u => u.id === 'medidas');
       if (!m) { m = { id: 'medidas', titulo: 'Medidas y hábitos', tipo: 'medidas', campos: [] }; UNIDADES.push(m); }
       m.campos.push(c);
-    } else UNIDADES.push({ id: c.id, titulo: c.titulo, tipo: c.tipo === 'texto' ? 'texto' : 'chips', campo: c, solo: c.solo, fija: c.id === 'regla' });
+    } else UNIDADES.push({ id: c.id, titulo: c.titulo, tipo: c.tipo === 'texto' ? 'texto' : c.tipo === 'escala' ? 'escala' : 'chips', campo: c, solo: c.solo, fija: c.id === 'regla' });
   });
   const unidadPorId = {}; UNIDADES.forEach(u => { unidadPorId[u.id] = u; });
   // 'Regla' no se oculta ni se cambia: la app la usa para calcular tu ciclo
   const puedeAnadir = u => u.tipo === 'chips' && !u.fija;
   const tieneOpciones = u => (u.tipo === 'chips' && !u.fija) || u.tipo === 'medidas';
   const MAX_PROPIAS = 30, MAX_TEXTO = 30;
+
+  // ¿La categoría aparece ABIERTA al anotar un día? Es una preferencia por categoría (prefs.abiertas[id] = true/false).
+  // Sin preferencia manda el valor de fábrica (solo 'Regla' viene abierta). 'Cerrada' no es 'oculta': sigue ahí, plegada,
+  // y se abre sola si ese día ya tiene algo anotado en ella.
+  function estaAbierta(u, prefs) {
+    const a = prefs && prefs.abiertas;
+    if (a && typeof a[u.id] === 'boolean') return a[u.id];
+    return !!(u.campo && u.campo.abierto);
+  }
 
   const textos = x => (Array.isArray(x) ? x.filter(s => typeof s === 'string' && s.length > 0 && s.length <= 40) : []);
   // Ordena 'base' según 'orden' (los que no estén en 'orden' se añaden al final, en su orden normal)
@@ -171,6 +187,11 @@ const Campos = (() => {
     if (ids.length) out.ordenCats = [...new Set(ids)];
     const co = textos(a.catsOcultas).filter(id => unidadPorId[id] && !unidadPorId[id].fija);
     if (co.length) out.catsOcultas = [...new Set(co)];
+    if (a.abiertas && typeof a.abiertas === 'object') {
+      const ab = {};
+      Object.keys(a.abiertas).forEach(id => { if (unidadPorId[id] && typeof a.abiertas[id] === 'boolean') ab[id] = a.abiertas[id]; });
+      if (Object.keys(ab).length) out.abiertas = ab;
+    }
     ['opcOrden', 'opcOcultas', 'opcPropias'].forEach(k => {
       const src = a[k];
       if (!src || typeof src !== 'object') return;
@@ -189,6 +210,6 @@ const Campos = (() => {
   }
 
   return { CAMPOS, porId, total, normalizarDia, sanearDia, fechaValida, icono, iconosDia, ICONO_DE, ETIQUETA,
-    UNIDADES, unidadPorId, puedeAnadir, tieneOpciones, unidadesEfectivas, opcionesEfectivas, validarPropia, sanearPrefs };
+    UNIDADES, unidadPorId, puedeAnadir, tieneOpciones, unidadesEfectivas, opcionesEfectivas, validarPropia, sanearPrefs, estaAbierta };
 })();
 if (typeof module !== 'undefined') module.exports = Campos;

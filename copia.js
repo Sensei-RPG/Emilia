@@ -52,6 +52,12 @@
     }
     if (['auto', 'claro', 'oscuro'].includes(a.tema)) out.tema = a.tema;
     if (a.personal !== undefined) out.personal = Campos.sanearPrefs(a.personal);
+    // V8: reglas "sin anotar" que ya revisaste (fechas válidas, sin repetir, máximo 200) y ajustes de los recordatorios
+    if (Array.isArray(a.huecosOk)) out.huecosOk = [...new Set(a.huecosOk.filter(f => Campos.fechaValida(f)))].sort().slice(-200);
+    if (a.recordatorios && typeof a.recordatorios === 'object' && !Array.isArray(a.recordatorios)) {
+      const r = a.recordatorios, hora = typeof r.hora === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.hora) ? r.hora : '09:00';
+      out.recordatorios = { regla: r.regla !== false, ovulacion: r.ovulacion !== false, hora, titulos: r.titulos === 'claro' ? 'claro' : 'neutro' };
+    }
     return out;
   }
 
@@ -72,7 +78,7 @@
   async function crearCopia() {
     const dias = await BD.listarTodos(), ajustes = await BD.todosAjustes();
     delete ajustes.ultimaCopia;                      // la fecha de la última copia es de ESTE iPhone, no viaja en el archivo
-    return { formato: 'emilia-copia', version: 1, cifrado: false, creada: new Date().toISOString(), app: 'Emilia 7', dias, ajustes };
+    return { formato: 'emilia-copia', version: 1, cifrado: false, creada: new Date().toISOString(), app: 'Emilia 8', dias, ajustes };
   }
   function descargar(archivo) {
     const url = URL.createObjectURL(archivo), a = document.createElement('a');
@@ -220,8 +226,8 @@
       <h2 class="sec">Restaurar una copia</h2>
       <p class="peq">Sirve para copias cifradas y sin cifrar. <b>Restaurar reemplaza todos los datos actuales</b>; «Comprobar» solo mira si el archivo y la contraseña valen, sin tocar nada.</p>
       <div class="btns">
-        <button class="btn" data-acc="importar">Restaurar desde un archivo…</button>
-        <button class="btn" data-acc="comprobar">Comprobar una copia…</button>
+        <button class="btn" data-acc="importar">Restaurar copia</button>
+        <button class="btn" data-acc="comprobar">Comprobar copia</button>
       </div>
       ${aviso}
       ${zonaHtml('imp')}`;

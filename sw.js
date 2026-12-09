@@ -4,7 +4,7 @@
 
 // Cada vez que cambies cualquier archivo de la app, sube este número (v7, v8...)
 // para que el iPhone descargue la versión nueva. ("Buscar actualización" en Ajustes lee este número.)
-const CACHE = 'emilia-v7';
+const CACHE = 'emilia-v8';
 
 // Si un archivo de esta lista no existe, la instalación entera falla: revisa que no falte ni sobre ninguno.
 const ARCHIVOS = [
@@ -17,10 +17,16 @@ const ARCHIVOS = [
   './ui.js',
   './registro.js',
   './reglas.js',
+  './gestos.js',
+  './arrastrar.js',
   './calendario.js',
   './hoy.js',
   './analisis.js',
   './personalizar.js',
+  './calculo.js',
+  './recordatorios.js',
+  './pdf.js',
+  './informe.js',
   './copia.js',
   './ajustes.js',
   './app.js',

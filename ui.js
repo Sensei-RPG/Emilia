@@ -20,7 +20,9 @@ const E = (() => {
     perimenopausia: false,
     ultimaCopia: null,       // fecha de la última copia de seguridad
     tema: 'auto',            // 'auto' (el del iPhone), 'claro' u 'oscuro'
-    personal: {}             // qué categorías/opciones del registro se ven y en qué orden (ver campos.js)
+    personal: {},            // qué categorías/opciones del registro se ven, en qué orden y cuáles abren desplegadas (ver campos.js)
+    huecosOk: [],            // huecos entre reglas que la usuaria ya revisó (fecha de inicio del ciclo): no se vuelven a preguntar
+    recordatorios: { regla: true, ovulacion: true, hora: '09:00', titulos: 'neutro' }   // avisos del archivo de calendario (.ics)
   };
 
   // vistas: las 4 pestañas.  paginas: las "ventanas" dentro de Ajustes (cada archivo registra la suya).
@@ -39,6 +41,11 @@ const E = (() => {
   e.rango = (f1, f2) => {
     const [, m1, d1] = e.partes(f1), [, m2, d2] = e.partes(f2);
     return m1 === m2 ? `${d1}–${d2} ${MES_CORTO[m1 - 1]}` : `${e.corta(f1)} – ${e.corta(f2)}`;
+  };
+  // "entre el 2 y el 6 dic": un rango de fechas escrito en lenguaje normal (las predicciones son rangos, no un día exacto)
+  e.entre = (f1, f2) => {
+    const [, m1, d1] = e.partes(f1), [, m2, d2] = e.partes(f2);
+    return m1 === m2 ? `entre el ${d1} y el ${d2} ${MES_CORTO[m1 - 1]}` : `entre el ${e.corta(f1)} y el ${e.corta(f2)}`;
   };
   e.nDias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
   e.num = (x, dec = 1) => (Math.round(x * 10 ** dec) / 10 ** dec).toString().replace('.', ',');
@@ -74,10 +81,14 @@ const E = (() => {
   };
 
   // ---------- calcular predicciones con lo que hay en memoria ----------
+  let precisionCache = null;
+  // La prueba de precisión es la parte más "pesada" (recalcula el pasado): se hace una vez por cambio de datos y solo si alguien la pide
+  e.precision = () => precisionCache || (precisionCache = Prediccion.precision(Object.values(e.dias), e.hoy(), e.opc));
   e.calcular = () => {
     const aj = e.ajustes, hoy = e.hoy(), lista = Object.values(e.dias);
-    const opc = { ciclo: aj.cicloManual || undefined, regla: aj.reglaManual || undefined, lutea: aj.lutea || 14, perimenopausia: !!aj.perimenopausia };
+    const opc = { ciclo: aj.cicloManual || undefined, regla: aj.reglaManual || undefined, lutea: aj.lutea || 14, perimenopausia: !!aj.perimenopausia, huecosOk: aj.huecosOk || [] };
     e.opc = opc;
+    precisionCache = null;
     e.hist = Prediccion.historial(lista, hoy, opc);
     e.emb = aj.embarazo ? Prediccion.embarazo(aj.embarazo.fur, hoy) : null;
     if (e.emb) {
@@ -89,19 +100,44 @@ const E = (() => {
     }
   };
 
+  // Todo lo que hay que saber de un día para dibujarlo (lo usan el calendario en sus 3 tamaños y la tira semanal)
+  e.estadoDia = f => {
+    const r = e.dias[f], regla = !!(r && r.regla);
+    const m = e.pred && e.pred.marcas && e.pred.marcas[f], det = e.pred && e.pred.detalle && e.pred.detalle[f];
+    return {
+      fecha: f, hoy: f === e.hoy(), regla, anotado: !!(r && Object.keys(r).some(k => k !== 'fecha' && k !== 'regla')),
+      marca: m && !regla ? m : null,                        // predicción: fértil, ovulación o regla prevista (nunca sobre una regla anotada)
+      k: det ? det.k : 0, ini: det && det.ini, fin: det && det.fin, nivel: det && det.nivel,
+      iconos: r ? Campos.iconosDia(r) : []
+    };
+  };
+  // Tamaño del "hueco" de un extremo de la regla prevista: más margen de error = más hueco (de 0,22 a 0,62 de la celda)
+  e.hueco = m => Math.min(0.62, 0.14 + 0.08 * m);
+  // Cuanto más lejos está la predicción, más tenue (1 = el próximo ciclo; mínimo 0,55)
+  e.lejos = k => Math.max(0.55, 1 - 0.09 * (k - 1));
+  e.estiloPrevista = st => {
+    if (!st.marca || !st.k) return '';
+    const v = [];
+    if (st.k > 1) v.push(`--lejos:${e.lejos(st.k).toFixed(2)}`);
+    if (st.marca === 'prevista' && st.ini) v.push(`--h-ini:${e.hueco(st.ini).toFixed(2)}`);
+    if (st.marca === 'prevista' && st.fin) v.push(`--h-fin:${e.hueco(st.fin).toFixed(2)}`);
+    return v.length ? ` style="${v.join(';')}"` : '';
+  };
+
   // Clases CSS e iconos de un día (los usan el calendario y la tira semanal)
-  e.botonDia = (f, texto, extraClases = '') => {
-    const r = e.dias[f], c = ['dia'];
-    if (f === e.hoy()) c.push('hoy');
-    if (r && r.regla) c.push('regla');
-    if (r && Object.keys(r).some(k => k !== 'fecha' && k !== 'regla')) c.push('anotado');
-    const m = e.pred && e.pred.marcas && e.pred.marcas[f];
-    if (m && !(r && r.regla)) c.push(m);              // predicción: fértil, ovulación o regla prevista (nunca sobre una regla anotada)
-    const ics = r ? Campos.iconosDia(r) : [];
+  e.botonDia = (f, texto, extraClases = '', base = 'dia') => {
+    const st = e.estadoDia(f), r = e.dias[f], c = [base];
+    if (st.hoy) c.push('hoy');
+    if (st.regla) c.push('regla');
+    if (st.anotado) c.push('anotado');
+    if (st.marca) c.push(st.marca);
+    if (st.marca === 'prevista' && st.ini) c.push('ext-ini');
+    if (st.marca === 'prevista' && st.fin) c.push('ext-fin');
     const [, mes, d] = e.partes(f);
-    const etiqueta = `${d} de ${MESES[mes - 1]}${r ? ', con datos' : ''}${ics.length ? ', ' + ics.map(i => Campos.ETIQUETA[i]).join(', ') : ''}`;
-    return `<button class="${c.join(' ')} ${extraClases}" data-fecha="${f}" aria-label="${etiqueta}"><span class="n">${d}</span>` +
-      (ics.length ? `<span class="ics">${ics.map(i => Campos.icono(i)).join('')}</span>` : '') + '</button>';
+    const pred = st.marca === 'prevista' ? ', regla prevista' : st.marca === 'fertil' ? ', día fértil estimado' : st.marca === 'ovulacion' ? ', ovulación estimada' : '';
+    const etiqueta = `${d} de ${MESES[mes - 1]}${r ? ', con datos' : ''}${st.iconos.length ? ', ' + st.iconos.map(i => Campos.ETIQUETA[i]).join(', ') : ''}${pred}`;
+    return `<button class="${c.join(' ')} ${extraClases}" data-fecha="${f}" aria-label="${etiqueta}"${e.estiloPrevista(st)}><span class="n">${d}</span>` +
+      (st.iconos.length ? `<span class="ics">${st.iconos.map(i => Campos.icono(i)).join('')}</span>` : '') + '</button>';
   };
 
   // ---------- repintar ----------
