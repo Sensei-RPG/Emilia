@@ -1,0 +1,67 @@
+# RECETA 1: PRUEBAS
+# Se ejecuta sola en cada pull request (y también la llama la receta de publicar).
+# Es el "árbitro independiente": no depende de lo que diga Claude, solo de si las pruebas pasan.
+name: Pruebas
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  guardianes:
+    name: Guardianes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # historia completa: hace falta para comparar con la rama principal
+      - name: Guardianes (coherencia, privacidad, versiones antiguas)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node herramientas/guardianes.js
+
+  logica:
+    name: Pruebas de lógica
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Herramientas para validar PDF
+        run: sudo apt-get update && sudo apt-get install -y qpdf poppler-utils
+      - name: Instalar herramientas de prueba (solo desarrollo)
+        run: npm ci --prefix pruebas
+      - name: Pruebas de lógica (motor, reglas, cifrado, .ics, PDF)
+        run: node pruebas/ejecutar.js --solo=node
+
+  navegador:
+    name: Pruebas de navegador
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Herramientas para validar PDF
+        run: sudo apt-get update && sudo apt-get install -y qpdf poppler-utils
+      - name: Instalar herramientas de prueba (solo desarrollo)
+        run: npm ci --prefix pruebas
+      - name: Instalar Chromium
+        working-directory: pruebas
+        run: npx playwright install --with-deps chromium
+      - name: Pruebas en Chromium con iPhone simulado
+        run: node pruebas/ejecutar.js --solo=navegador
+
+  webkit:
+    # EXPERIMENTAL: motor WebKit (el de Safari, aunque no es el Safari del iPhone).
+    # No bloquea nada hasta comprobar que funciona de forma estable en este robot.
+    name: Humo en WebKit (experimental)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - name: Instalar herramientas de prueba (solo desarrollo)
+        run: npm ci --prefix pruebas
+      - name: Instalar WebKit
+        working-directory: pruebas
+        run: npx playwright install --with-deps webkit
+      - name: Prueba de humo
+        run: node pruebas/webkit-humo.js

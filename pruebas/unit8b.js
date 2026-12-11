@@ -1,0 +1,23 @@
+// campos.js V8: dolor (escala), sangrado, abiertas
+const C = require(require('./entorno.js').ruta('campos.js'));
+let n = 0, fallos = 0;
+const ok = (c, m, x) => { n++; if (!c) { fallos++; console.log('FALLO  ' + m, x === undefined ? '' : JSON.stringify(x)); } else console.log('OK     ' + m); };
+const d = C.sanearDia({ fecha: '2026-05-01', dolor: 7, sangrado: ['Coágulos grandes', 'Cambio cada 1–2 horas'] });
+ok(d.dolor === 7 && d.sangrado.length === 2, 'dolor entero 0-10 y sangrado se conservan');
+ok(C.sanearDia({ fecha: '2026-05-01', dolor: 11 }).dolor === undefined && C.sanearDia({ fecha: '2026-05-01', dolor: -1 }).dolor === undefined, 'dolor fuera de 0-10 se descarta');
+ok(C.sanearDia({ fecha: '2026-05-01', dolor: 3.5 }).dolor === undefined && C.sanearDia({ fecha: '2026-05-01', dolor: '5' }).dolor === undefined, 'dolor decimal o texto se descarta');
+ok(C.sanearDia({ fecha: '2026-05-01', dolor: 0 }).dolor === 0, 'el 0 es un valor válido (no es "sin anotar")');
+const u = C.unidadPorId;
+ok(u.dolor.tipo === 'escala' && !C.tieneOpciones(u.dolor) && !C.puedeAnadir(u.dolor), 'dolor es una unidad de escala sin opciones que ajustar');
+ok(u.sangrado.tipo === 'chips' && C.puedeAnadir(u.sangrado), 'los detalles del sangrado admiten opciones propias');
+const orden = C.unidadesEfectivas({}).map(x => x.u.id);
+ok(orden[1] === 'sangrado' && orden.indexOf('dolor') === orden.indexOf('sintomas') + 1, 'orden de fábrica: sangrado tras regla, dolor tras síntomas', orden);
+const orden2 = C.unidadesEfectivas({ ordenCats: ['animo', 'sintomas'] }).map(x => x.u.id);
+ok(orden2.length === 16 && orden2[0] === 'animo' && orden2.includes('dolor'), 'con un orden guardado de la V7, las categorías nuevas se añaden al final sin perder ninguna');
+ok(C.estaAbierta(u.regla, {}) === true && C.estaAbierta(u.animo, {}) === false, 'de fábrica solo Regla viene abierta');
+ok(C.estaAbierta(u.regla, { abiertas: { regla: false } }) === false && C.estaAbierta(u.animo, { abiertas: { animo: true } }) === true, 'la preferencia manda sobre el valor de fábrica');
+const s = C.sanearPrefs({ abiertas: { animo: true, regla: false, inventada: true, sexo: 'si' }, ordenCats: ['sexo'] });
+ok(JSON.stringify(s.abiertas) === JSON.stringify({ animo: true, regla: false }), 'sanearPrefs conserva solo ids conocidos con valor booleano', s);
+ok(C.sanearPrefs({ abiertas: 5 }).abiertas === undefined && C.sanearPrefs({ abiertas: {} }).abiertas === undefined, 'abiertas inválidas o vacías se descartan');
+ok(C.estaAbierta(u.medidas, { abiertas: { medidas: true } }) === true, 'también vale para "Medidas y hábitos"');
+console.log(fallos ? `\n${fallos} FALLOS` : `\nTodo correcto (${n})`);
