@@ -1,0 +1,57 @@
+# RECETA 2: PUBLICAR
+# Se ejecuta sola cuando un pull request se ACEPTA (Merge) y llega a la rama principal.
+# Pasos: repetir las pruebas -> copiar la versión activa tal cual -> publicar en GitHub Pages
+#        -> comprobar desde internet que lo publicado es idéntico.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:     # permite lanzarla a mano desde la pestaña Actions
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas antes de publicar
+    uses: ./.github/workflows/pruebas.yml
+
+  construir:
+    name: Preparar el sitio
+    needs: pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Copiar la versión activa (sin cambiar un byte)
+        run: node herramientas/preparar-sitio.js _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  publicar:
+    name: Publicar en GitHub Pages
+    needs: construir
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write       # permiso temporal para publicar
+      id-token: write    # permiso temporal para demostrar a Pages que somos nosotros
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - id: despliegue
+        uses: actions/deploy-pages@v4
+
+  verificar:
+    name: Comprobar lo publicado
+    needs: publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Descargar la web publicada y compararla con la versión activa
+        run: node herramientas/comparar-publicado.js https://sensei-rpg.github.io/Emilia/

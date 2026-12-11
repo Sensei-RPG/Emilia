@@ -1,0 +1,7 @@
+{
+  "name": "emilia-pruebas",
+  "private": true,
+  "description": "Herramientas de prueba de Emilia. SOLO desarrollo: nada de esto se publica ni se carga en la app.",
+  "scripts": { "test": "node ejecutar.js", "test:node": "node ejecutar.js --solo=node", "test:navegador": "node ejecutar.js --solo=navegador" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
