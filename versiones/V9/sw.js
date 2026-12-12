@@ -14,6 +14,7 @@ const ARCHIVOS = [
   './campos.js',
   './cripto.js',
   './prediccion.js',
+  './fase.js',
   './ui.js',
   './registro.js',
   './reglas.js',

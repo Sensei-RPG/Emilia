@@ -1,4 +1,4 @@
-// hoy.js: pestaña "Hoy". Anillo del ciclo, titular, botones rápidos, tira de 7 días y detalles.
+// hoy.js: pestaña "Hoy". Anillo del ciclo, titular, botones rápidos, tira de 7 días, fase del ciclo (V9) y detalles.
 // Todo se calcula a partir de E.pred / E.hist / E.emb (ya calculados en ui.js): aquí solo se dibuja.
 (() => {
   const { $, esc, nDias, corta, rango } = E;
@@ -125,6 +125,17 @@
     return `<div class="tarjeta"><h3>Perimenopausia</h3>${cuerpo}${meno}</div>`;
   }
 
+  // V9: la fase del ciclo en palabras («Día 22 · fase lútea») con una frase prudente. Fase.de() decide si hay datos
+  // suficientes: si devuelve null no se pinta nada. El título lleva aria-label sin el «·» para que VoiceOver lo lea bien.
+  function tarjetaFase() {
+    const f = Fase.de(E.pred, { fertil: E.ajustes.fertil, perimenopausia: E.ajustes.perimenopausia });
+    if (!f) return '';
+    return `<section class="tarjeta tarjeta-fase" data-fase="${f.clave}" aria-labelledby="fase-titulo">
+      <h3 id="fase-titulo" aria-label="${esc(f.lector)}">${esc(f.titulo)}</h3>
+      <p>${esc(f.frase)}</p>
+      <p class="peq">${esc(f.aviso)}</p></section>`;
+  }
+
   function tarjetaEmbarazo() {
     const m = E.emb;
     if (!m || !m.valido) return '';
@@ -182,7 +193,7 @@
       ${prob}
       <div class="btns">${botones.join('')}</div>
       ${semana()}
-      ${tarjetaEmbarazo()}${tarjetaPeri()}${tarjetaSenales()}
+      ${tarjetaFase()}${tarjetaEmbarazo()}${tarjetaPeri()}${tarjetaSenales()}
       ${detalles(p)}${nota}`;
   }
 
