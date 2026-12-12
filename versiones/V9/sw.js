@@ -29,6 +29,7 @@ const ARCHIVOS = [
   './pdf.js',
   './informe.js',
   './copia.js',
+  './exportar.js',
   './ajustes.js',
   './app.js',
   './manifest.webmanifest',

@@ -829,11 +829,11 @@ const NUM = +(/VERSION_NUM = (\d+)/.exec(fs.readFileSync(path.join(root, 'ajuste
   await siembra(cuatroCiclos());
   await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForSelector('#v-hoy .anillo'); await esperar(500);
   const cache = await page.evaluate(async n => { const ks = await caches.keys(); const c = await caches.open(n); return { ks, urls: (await c.keys()).map(r => new URL(r.url).pathname) }; }, 'emilia-v' + NUM);
-  const esperados = ['/', '/index.html', '/db.js', '/campos.js', '/cripto.js', '/prediccion.js', '/fase.js', '/ui.js', '/registro.js', '/reglas.js', '/gestos.js', '/arrastrar.js', '/calendario.js', '/hoy.js', '/analisis.js', '/personalizar.js', '/calculo.js', '/recordatorios.js', '/pdf.js', '/informe.js', '/copia.js', '/ajustes.js', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+  const esperados = ['/', '/index.html', '/db.js', '/campos.js', '/cripto.js', '/prediccion.js', '/fase.js', '/ui.js', '/registro.js', '/reglas.js', '/gestos.js', '/arrastrar.js', '/calendario.js', '/hoy.js', '/analisis.js', '/personalizar.js', '/calculo.js', '/recordatorios.js', '/pdf.js', '/informe.js', '/copia.js', '/exportar.js', '/ajustes.js', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
   ok(cache.ks.join() === 'emilia-v' + NUM, 'solo existe la caché emilia-v' + NUM + ' (las antiguas se borran)', cache.ks);
   ok(esperados.every(u => cache.urls.includes(u)) && cache.urls.length === esperados.length, `la caché contiene los ${esperados.length} archivos de la app`, cache.urls);
   const htmlScripts = await page.$$eval('script[src]', s => s.map(x => '/' + x.getAttribute('src')));
-  ok(htmlScripts.every(u => cache.urls.includes(u)) && htmlScripts.length === 21, 'los 21 <script> del HTML están todos en la caché', htmlScripts);
+  ok(htmlScripts.every(u => cache.urls.includes(u)) && htmlScripts.length === 22, 'los 22 <script> del HTML están todos en la caché', htmlScripts);
   const swTxt = fs.readFileSync(root + '/sw.js', 'utf8');
   const listaSw = [...swTxt.matchAll(/'\.\/([^']*)'/g)].map(m => m[1]);
   ok(new Set(listaSw).size === listaSw.length, 'sw.js: ningún archivo repetido en la lista', listaSw);

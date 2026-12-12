@@ -5,7 +5,7 @@
 // Este archivo es el "router": sabe en qué página estás (una pila: [] = índice, [{p:'ciclo'}] = dentro de Ciclo)
 // y dibuja el índice o la página. Cada página es un objeto registrado en E.paginas con esta forma:
 //     { titulo, resumen(), html(arg), click(ev, arg), change(ev, arg), despues(arg) }   (todo opcional salvo titulo y html)
-// Las de Ciclo, Modos, Datos y Acerca de están aquí; Copia de seguridad (copia.js) y Personalizar (personalizar.js)
+// Las de Ciclo, Modos, Datos y Acerca de están aquí (la exportación a CSV de Datos, en exportar.js); Copia de seguridad (copia.js) y Personalizar (personalizar.js)
 // se registran desde sus propios archivos. Para añadir una página nueva basta con registrarla y añadirla a ORDEN.
 (() => {
   const { $, esc, nDias } = E;
@@ -170,19 +170,24 @@
     await E.guardarAjuste('embarazo', null);
   }
 
-  // ---------- página: Datos (borrar todo) ----------
+  // ---------- página: Datos (exportar en CSV y borrar todo) ----------
+  // V9: la parte de exportar vive en exportar.js (E.exportarCSV): aquí solo se le pide su HTML y se le pasan los clics.
   P.datos = {
     titulo: 'Datos',
     resumen: () => '',
+    abrir: () => { if (E.exportarCSV) E.exportarCSV.abrir(); },
     html: () => `<p class="peq">Todos tus datos están guardados solo en este iPhone, dentro de la app. Si borras el icono de Emilia o pulsas aquí, desaparecen. Haz antes una copia de seguridad si quieres conservarlos.</p>
       <p class="peq" id="pers"></p>
-      <button class="btn peligro" data-acc="borrar" style="width:100%;margin-top:8px">Borrar todos mis datos</button>
+      ${E.exportarCSV ? E.exportarCSV.html() : ''}
+      <h2 class="sec">Borrar datos</h2>
+      <button class="btn peligro" data-acc="borrar" style="width:100%">Borrar todos mis datos</button>
       <p class="err" id="dt-err" hidden></p>`,
     despues: () => {
       if (navigator.storage && navigator.storage.persisted)
         navigator.storage.persisted().then(p => { const el = $('pers'); if (el) el.textContent = p ? 'Almacenamiento protegido contra borrado automático.' : 'Almacenamiento estándar del navegador.'; }).catch(() => {});
     },
     click: async e => {
+      if (E.exportarCSV && await E.exportarCSV.click(e)) return;
       if (!e.target.closest('[data-acc=borrar]')) return;
       if (!confirm('¿Borrar TODOS tus datos de este iPhone? No se puede deshacer.')) return;
       if (!confirm('Última comprobación: se borrarán todos los días anotados y los ajustes. ¿Seguro?')) return;
