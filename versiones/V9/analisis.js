@@ -1,4 +1,5 @@
-// analisis.js: pestaña "Análisis". Estadísticas, gráfica de ciclos, historial, temperatura basal y lo más frecuente.
+// analisis.js: pestaña "Análisis". Estadísticas, gráfica de ciclos, precisión, temperatura basal y lo más frecuente.
+// (V9: el historial de reglas se ha movido a Ajustes › Cómo se calcula; ver calculo.js.)
 // Solo lee E.hist y E.dias (ya calculados). Las gráficas son SVG dibujado a mano: sin librerías.
 (() => {
   const { $, esc, nDias, num } = E;
@@ -102,18 +103,6 @@
       <button class="btn" data-acc="calculo" style="width:100%;margin-top:6px">Cómo se calcula tu predicción</button>`;
   }
 
-  // ---------- historial ----------
-  function historial() {
-    const l = E.hist.lista.slice().reverse();
-    if (!l.length) return '<p class="peq">Todavía no hay reglas anotadas.</p>';
-    // Cada regla es un botón: al tocarla se abre la hoja para editarla o borrarla entera
-    return `<p class="peq" style="margin:0 0 6px">Toca una regla para editarla o borrarla.</p><ul class="hist hist-r">${l.slice(0, 36).map(x => {
-      const dcha = x.enCurso ? 'En curso' : x.valido ? `Ciclo de ${nDias(x.largoCiclo)}${x.estado === 'largo' ? ' · largo confirmado' : ''}`
-        : x.hueco ? `${nDias(x.largoCiclo)} · ¿falta una regla?` : `${nDias(x.largoCiclo)} · no cuenta`;
-      return `<li><button class="hist-b" data-reg-ini="${x.inicio}" data-reg-fin="${x.fin}" aria-label="Editar la regla del ${E.rango(x.inicio, x.fin)}"><span><b>${E.rango(x.inicio, x.fin)}</b><br><span class="peq">${nDias(x.duracion)} de regla</span></span><span class="d">${dcha}<span class="chev">›</span></span></button></li>`;
-    }).join('')}</ul>${l.length > 36 ? '<p class="peq">Solo se muestran las 36 reglas más recientes.</p>' : ''}`;
-  }
-
   function pintar() {
     const h = E.hist;
     const stats = [
@@ -133,15 +122,11 @@
       <h2 class="sec">Temperatura basal</h2>
       <div class="tarjeta" style="margin-top:0">${graficaTemperatura()}</div>
       <h2 class="sec">Lo más frecuente · últimos 90 días</h2>
-      <div class="tarjeta" style="margin-top:0">${frecuentes()}</div>
-      <h2 class="sec">Historial</h2>
-      ${historial()}`;
+      <div class="tarjeta" style="margin-top:0">${frecuentes()}</div>`;
   }
 
   // Tocar una barra o un punto muestra su valor justo debajo de la gráfica
   raiz.addEventListener('click', e => {
-    const r = e.target.closest('[data-reg-ini]');
-    if (r) { E.registro.abrirRegla({ ini: r.dataset.regIni, fin: r.dataset.regFin }); return; }
     if (e.target.closest('[data-acc=calculo]')) { E.irA('ajustes'); E.ajustesAbrir('calculo'); return; }
     const t = e.target.closest('[data-g]');
     if (!t) return;

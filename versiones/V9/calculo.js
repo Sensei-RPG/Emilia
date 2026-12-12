@@ -1,5 +1,6 @@
 // calculo.js: página "Cómo se calcula" dentro de Ajustes. Transparencia total: enseña, paso a paso y con TUS números,
 // de dónde sale cada fecha que ves en la app. Todo sale de E.pred.explicacion (lo rellena prediccion.js al calcular).
+// V9: aquí vive también el HISTORIAL de reglas (antes estaba en la pestaña Análisis). Cada fila abre la regla para editarla o borrarla.
 (() => {
   const { $, esc, nDias, num, corta } = E;
 
@@ -24,11 +25,25 @@
     return `<ul class="hist calc">${filas}</ul>`;
   }
 
+  // ---------- historial de reglas (movido desde Análisis en la V9) ----------
+  // Cada regla es un botón: al tocarla se abre la hoja para editarla o borrarla entera (el clic se atiende más abajo).
+  function historial() {
+    const l = E.hist.lista.slice().reverse();
+    if (!l.length) return '<p class="peq">Todavía no hay reglas anotadas.</p>';
+    return `<p class="peq" style="margin:0 0 6px">Toca una regla para editarla o borrarla.</p><ul class="hist hist-r">${l.slice(0, 36).map(x => {
+      const dcha = x.enCurso ? 'En curso' : x.valido ? `Ciclo de ${nDias(x.largoCiclo)}${x.estado === 'largo' ? ' · largo confirmado' : ''}`
+        : x.hueco ? `${nDias(x.largoCiclo)} · ¿falta una regla?` : `${nDias(x.largoCiclo)} · no cuenta`;
+      return `<li><button class="hist-b" data-reg-ini="${x.inicio}" data-reg-fin="${x.fin}" aria-label="Editar la regla del ${E.rango(x.inicio, x.fin)}"><span><b>${E.rango(x.inicio, x.fin)}</b><br><span class="peq">${nDias(x.duracion)} de regla</span></span><span class="d">${dcha}<span class="chev">›</span></span></button></li>`;
+    }).join('')}</ul>${l.length > 36 ? '<p class="peq">Solo se muestran las 36 reglas más recientes.</p>' : ''}`;
+  }
+  // La sección entera (título + lista). Se enseña SIEMPRE, también en embarazo o sin predicción: editar una regla no depende de eso.
+  const seccionHistorial = () => `<h2 class="sec">Historial de reglas</h2>${historial()}`;
+
   function html() {
     const p = E.pred;
-    if (E.emb) return '<p class="peq">Con el modo embarazo activado no se predicen reglas ni días fértiles.</p>';
-    if (p.estado === 'sinDatos') return '<p class="peq">Todavía no hay ninguna regla anotada. Con una sola, la app ya parte de valores típicos (28 días de ciclo, 5 de regla, ovulación 14 días antes de la regla) y los va ajustando a ti.</p>';
-    if (p.estado === 'desactualizado') return '<p class="peq">Hace mucho que no hay una regla anotada, así que no se predice nada. Anota la última y se recupera todo.</p>';
+    if (E.emb) return '<p class="peq">Con el modo embarazo activado no se predicen reglas ni días fértiles.</p>' + seccionHistorial();
+    if (p.estado === 'sinDatos') return '<p class="peq">Todavía no hay ninguna regla anotada. Con una sola, la app ya parte de valores típicos (28 días de ciclo, 5 de regla, ovulación 14 días antes de la regla) y los va ajustando a ti.</p>' + seccionHistorial();
+    if (p.estado === 'desactualizado') return '<p class="peq">Hace mucho que no hay una regla anotada, así que no se predice nada. Anota la última y se recupera todo.</p>' + seccionHistorial();
     const ex = p.explicacion, pr = p.proxima;
     const fuenteCiclo = {
       manual: `Tienes puesto a mano un ciclo de <b>${p.cicloEstimado} días</b> (Ajustes › Ciclo): manda sobre el cálculo.`,
@@ -63,6 +78,7 @@
         <p style="margin:0 0 4px">Duración de la regla: <b>${nDias(ex.duracion)}</b>${ex.duracionManual ? ' (puesta por ti)' : ex.nDuraciones ? ` (media de ${ex.nDuraciones} ${ex.nDuraciones === 1 ? 'regla' : 'reglas'})` : ' (valor típico)'}</p>
         ${E.ajustes.fertil ? `<p style="margin:0">Ovulación estimada: <b>${corta(pr.ovulacion)}</b> (±${pr.ovMargen}) · ventana fértil ${E.rango(pr.fertilDesde, pr.fertilHasta)}</p>` : ''}
       </div>
+      ${seccionHistorial()}
       <h2 class="sec">Lo que Emilia NO usa</h2>
       <p class="peq">No usa tu edad, peso, altura ni ningún otro dato que no hayas anotado tú en el calendario. Los datos extra mejoran poco la predicción cuando ya existe tu propio historial, y no merece la pena pedirlos. Tampoco compara tus datos con los de nadie: no hay conexión con ningún servidor.</p>
       <p class="peq"><b>Importante:</b> son estimaciones estadísticas. No sirven como método anticonceptivo ni como diagnóstico.</p>
@@ -73,6 +89,10 @@
     titulo: 'Cómo se calcula',
     resumen: () => '',
     html,
-    click: e => { if (e.target.closest('[data-acc=analisis]')) E.irA('analisis'); }
+    click: e => {
+      const r = e.target.closest('[data-reg-ini]');
+      if (r) { E.registro.abrirRegla({ ini: r.dataset.regIni, fin: r.dataset.regFin }); return; }
+      if (e.target.closest('[data-acc=analisis]')) E.irA('analisis');
+    }
   };
 })();

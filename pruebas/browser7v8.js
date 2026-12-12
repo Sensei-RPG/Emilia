@@ -22,6 +22,8 @@ const mas = n => fmt(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate(
 const URL = 'http://localhost:8766/';
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 let modoDialogo = 'accept', ultimoDialogo = '';
+// V9: el número de versión se lee de la propia app que se prueba (ajustes.js), en vez de escribirlo a mano en cada aserción
+const NUM = +(/VERSION_NUM = (\d+)/.exec(fs.readFileSync(path.join(root, 'ajustes.js'), 'utf8')) || [])[1];
 
 (async () => {
   await new Promise(r => server.listen(8766, r));
@@ -44,6 +46,7 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   const reglaDe = (ini, dur = 5, flujo = 'Medio') => Array.from({ length: dur }, (_, i) => ({ fecha: mas(ini + i), regla: flujo }));
   const cuatroCiclos = () => [...reglaDe(-14 - 84), ...reglaDe(-14 - 56), ...reglaDe(-14 - 28), ...reglaDe(-14)];   // hoy = día 15 (ovulación hoy)
   const tab = async v => { await page.click(`.tab[data-vista=${v}]`); await esperar(120); };
+  const irAj = async id => { await tab('ajustes'); await tab('ajustes'); if (id) { await page.click(`#v-ajustes [data-ir=${id}]`); await esperar(120); } };   // 2 toques: el segundo vuelve al índice (V9: definida aquí arriba porque la usan también las pruebas de Análisis)
   const irAMes = async fecha => {
     const [a, m] = fecha.split('-').map(Number);
     for (let i = 0; i < 30; i++) {
@@ -111,7 +114,10 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   }
   // análisis y ajustes en vacío (no deben romperse)
   await tab('analisis');
-  ok((await txt('#v-analisis')).includes('Todavía no hay reglas anotadas'), 'análisis en vacío: mensaje de ayuda');
+  // V9 (tarea 1): el aviso «Todavía no hay reglas anotadas» era del Historial, que ahora está en Cómo se calcula.
+  // En Análisis el mensaje de ayuda de un historial vacío es el de la gráfica de ciclos.
+  ok((await txt('#v-analisis')).includes('Con dos reglas anotadas aparecerá aquí la duración de tus ciclos'), 'análisis en vacío: mensaje de ayuda');
+  ok(!(await txt('#v-analisis')).includes('Historial'), 'V9: análisis en vacío: ya no hay ninguna sección «Historial»');
   ok((await txt('#v-analisis .stat b')) === '–', 'análisis en vacío: estadísticas con guion');
 
   // ================= 3) HOJA DEL DÍA: categorías, iconos, validación =================
@@ -272,9 +278,14 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   ok((await txt('#lec-temp')).includes('°C'), 'tocar un punto de temperatura muestra el valor', await txt('#lec-temp'));
   const hist = await page.$$eval('#v-analisis .hist >> nth=0', l => 0).catch(() => 0);
   const itemsHist = await page.$$eval('#v-analisis h2.sec', hs => hs.map(h => h.textContent));
-  ok(itemsHist.join('|') === 'Duración de tus ciclos|Precisión de las predicciones|Temperatura basal|Lo más frecuente · últimos 90 días|Historial', 'secciones de Análisis', itemsHist);
-  const filasHist = await page.$$eval('#v-analisis h2.sec:last-of-type ~ ul.hist > li', l => l.map(x => x.textContent.replace(/\s+/g, ' ')));
-  ok(filasHist.length === 4 && filasHist[0].includes('En curso') && filasHist[1].includes('Ciclo de 28 días'), 'historial: 4 reglas, la más reciente "En curso"', filasHist);
+  // V9 (tarea 1): el Historial ya no está en Análisis; ahora vive en Ajustes › Cómo se calcula
+  ok(itemsHist.join('|') === 'Duración de tus ciclos|Precisión de las predicciones|Temperatura basal|Lo más frecuente · últimos 90 días', 'secciones de Análisis (sin Historial)', itemsHist);
+  ok((await page.$('#v-analisis .hist-r')) === null && (await page.$('#v-analisis [data-reg-ini]')) === null, 'V9: Análisis ya no contiene ninguna fila del historial de reglas');
+  await irAj('calculo');
+  const filasHist = await page.$$eval('#v-ajustes ul.hist-r > li', l => l.map(x => x.textContent.replace(/\s+/g, ' ')));
+  ok(filasHist.length === 4 && filasHist[0].includes('En curso') && filasHist[1].includes('Ciclo de 28 días'), 'historial (ahora en Cómo se calcula): 4 reglas, la más reciente "En curso"', filasHist);
+  ok((await page.$$eval('#v-ajustes h2.sec', hs => hs.map(h => h.textContent))).includes('Historial de reglas'), 'Cómo se calcula tiene la sección «Historial de reglas»');
+  await tab('analisis');
   const frec = await page.$$eval('#v-analisis .frec li', l => l.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
   ok(frec.some(x => x.startsWith('Feliz') && x.endsWith('2')) && frec.some(x => x.startsWith('Cólicos') && x.endsWith('2')) && frec.some(x => x.startsWith('Cremoso')), 'frecuentes: Feliz×2, Cólicos×2, Cremoso', frec);
   await page.screenshot({ path: SHOT + '03-analisis-claro.png', fullPage: true });
@@ -282,14 +293,13 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   await siembra([{ fecha: mas(-1), temperatura: 36.4 }, { fecha: mas(0), temperatura: 36.5 }]); await tab('analisis');
   ok((await txt('#v-analisis')).includes('al menos 3 días'), 'temperatura con 2 datos: mensaje, sin gráfica');
   // ciclos con hueco: no cuenta
-  await siembra([...reglaDe(-200), ...reglaDe(-100), ...reglaDe(-72), ...reglaDe(-44)]); await tab('analisis');
-  const h2 = await page.$$eval('#v-analisis ul.hist >> nth=0', l => 0).catch(() => 0);
-  const lista2 = await page.$$eval('#v-analisis ul.hist:last-of-type > li', l => l.map(x => x.textContent.replace(/\s+/g, ' ')));
+  await siembra([...reglaDe(-200), ...reglaDe(-100), ...reglaDe(-72), ...reglaDe(-44)]); await irAj('calculo');
+  const h2 = await page.$$eval('#v-ajustes ul.hist >> nth=0', l => 0).catch(() => 0);
+  const lista2 = await page.$$eval('#v-ajustes ul.hist-r > li', l => l.map(x => x.textContent.replace(/\s+/g, ' ')));
   ok(lista2.some(x => x.includes('¿falta una regla?')), 'un ciclo de 100 días (hueco de datos) se marca "¿falta una regla?"', lista2);
 
   // ======================= V7 =======================
   const dmy = f => f.split('-').reverse().join('/');
-  const irAj = async id => { await tab('ajustes'); await tab('ajustes'); if (id) { await page.click(`#v-ajustes [data-ir=${id}]`); await esperar(120); } };   // 2 toques: el segundo vuelve al índice
   const h1 = () => txt('#v-ajustes h1');
   const set = async (id, v) => { await page.fill(id, v); await page.dispatchEvent(id, 'change'); await esperar(250); };
   const catsHoja = () => page.$$eval('#campos details.cat > summary', s => s.map(x => x.firstElementChild.firstChild.textContent));
@@ -310,7 +320,7 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   ok((await page.$$('#v-ajustes input')).length === 0 && (await page.$$('#v-ajustes .sw-btn')).length === 0, 'el índice no contiene ajustes sueltos (ni campos ni interruptores)');
   const segs = await page.$$eval('#v-ajustes .seg button', b => b.map(x => x.textContent + ':' + x.getAttribute('aria-pressed')));
   ok(segs.join() === 'Automático:true,Claro:false,Oscuro:false', 'arriba del todo: selector de apariencia (Automático marcado)', segs);
-  ok((await page.$$eval('#v-ajustes .fila-nav .res', r => r.map(x => x.textContent))).join('|') === 'Automático|Ninguno activo|Por defecto|2 avisos · prueba|PDF opcional||Sin copias||Emilia 8', 'cada fila resume su estado', await page.$$eval('#v-ajustes .fila-nav .res', r => r.map(x => x.textContent)));
+  ok((await page.$$eval('#v-ajustes .fila-nav .res', r => r.map(x => x.textContent))).join('|') === 'Automático|Ninguno activo|Por defecto|2 avisos · prueba|PDF opcional||Sin copias||Emilia ' + NUM, 'cada fila resume su estado', await page.$$eval('#v-ajustes .fila-nav .res', r => r.map(x => x.textContent)));
 
   // --- Ciclo
   await page.click('[data-ir=ciclo]'); await esperar(120);
@@ -394,7 +404,7 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   ok((await E_(`Object.keys(E.dias).length`)) === 0 && (await E_(`E.ajustes.cicloManual`)) === null, 'borrar todo (2 confirmaciones): días y ajustes eliminados');
   ok(await page.isVisible('#v-hoy'), 'tras borrar todo vuelves a Hoy');
   await irAj('acerca');
-  ok((await h1()) === 'Acerca de' && (await txt('#v-ajustes')).includes('Emilia 8'), 'página Acerca de: versión Emilia 8');
+  ok((await h1()) === 'Acerca de' && (await txt('#v-ajustes')).includes('Emilia ' + NUM), 'página Acerca de: versión Emilia ' + NUM);
 
   // ================= 8) APARIENCIA (claro / oscuro / automático) =================
   console.log('\n--- 8) Apariencia');
@@ -588,14 +598,14 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   await page.fill('#vr-texto', dmy(mas(-20))); await page.fill('#vr-dur', '3'); await page.selectOption('#vr-flujo', 'Ligero'); await esperar(100);
   await page.click('#vr-guardar'); await page.waitForSelector('#hoja-varias', { state: 'hidden' }); await esperar(300);
   ok((await E_(`[0,1,2].map(i => (E.dias[U_(${JSON.stringify(mas(-20))}, i)] || {}).regla).join()`.replace('U_', 'E.suma'))) === 'Ligero,Ligero,Ligero' && !(await E_(`(E.dias['${mas(-17)}']||{}).regla`)), 'duración 3 y flujo Ligero: se crean 3 días Ligero');
-  await tab('analisis');
-  ok((await page.$$('#v-analisis .hist-b[data-reg-ini]')).length >= 4, 'las reglas nuevas aparecen en el Historial');
+  await irAj('calculo');
+  ok((await page.$$('#v-ajustes .hist-b[data-reg-ini]')).length >= 4, 'las reglas nuevas aparecen en el Historial (Cómo se calcula)');
 
   // ================= 11) EDITAR Y BORRAR UNA REGLA ENTERA =================
   console.log('\n--- 11) Editar y borrar una regla desde el Historial');
   await siembra([...cuatroCiclos(), { fecha: mas(-12), regla: 'Medio', animo: ['Feliz'] }]);
-  await tab('analisis');
-  const fila = ini => `#v-analisis .hist-b[data-reg-ini="${ini}"]`;
+  await irAj('calculo');
+  const fila = ini => `#v-ajustes .hist-b[data-reg-ini="${ini}"]`;
   ok((await page.$(fila(mas(-14)))) !== null, 'el Historial muestra las reglas como botones');
   await page.click(fila(mas(-14))); await page.waitForSelector('#hoja-regla:not([hidden])');
   ok((await txt('#rp-titulo')) === 'Editar regla' && (await page.inputValue('#rp-inicio')) === mas(-14) && (await page.inputValue('#rp-fin')) === mas(-10) && await page.isVisible('#rp-borrar'), 'se abre en modo "Editar regla" con las fechas actuales y botón Borrar');
@@ -781,9 +791,9 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   await page.click('[data-acc=buscar]'); await esperar(600);
   ok((await txt('#ac-estado')).includes('Ya tienes la última versión') && !(await page.isVisible('[data-acc=actualizar]')), 'misma versión publicada: "Ya tienes la última versión" y sin botón de actualizar', await txt('#ac-estado'));
   const reSw = /sw\.js\?comprobar=/;
-  await ctx.route(reSw, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: "const CACHE = 'emilia-v9';" }));
+  await ctx.route(reSw, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: `const CACHE = 'emilia-v${NUM + 1}';` }));
   await page.click('[data-acc=buscar]'); await esperar(500);
-  ok((await txt('#ac-estado')).includes('Hay una versión nueva: Emilia 9') && await page.isVisible('[data-acc=actualizar]'), 'versión 9 publicada: avisa y enseña "Actualizar ahora"', await txt('#ac-estado'));
+  ok((await txt('#ac-estado')).includes('Hay una versión nueva: Emilia ' + (NUM + 1)) && await page.isVisible('[data-acc=actualizar]'), 'versión ' + (NUM + 1) + ' publicada: avisa y enseña "Actualizar ahora"', await txt('#ac-estado'));
   await ctx.unroute(reSw);
   global.__ignorarRed = true;
   await ctx.route(reSw, r => r.abort());
@@ -799,7 +809,7 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   ok((await txt('#ac-estado')).includes('No se pudo leer la versión'), 'respuesta sin número de versión (portal cautivo, etc.): "No se pudo leer la versión"');
   await ctx.unroute(reSw);
   global.__ignorarRed = false;
-  await ctx.route(reSw, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: "const CACHE = 'emilia-v9';" }));
+  await ctx.route(reSw, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: `const CACHE = 'emilia-v${NUM + 1}';` }));
   await page.click('[data-acc=buscar]'); await esperar(500);
   await Promise.all([page.waitForEvent('load', { timeout: 15000 }), page.click('[data-acc=actualizar]')]);
   await page.waitForSelector('#v-hoy .anillo'); await esperar(200);
@@ -818,9 +828,9 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   console.log('\n--- 15) Sin conexión y service worker');
   await siembra(cuatroCiclos());
   await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForSelector('#v-hoy .anillo'); await esperar(500);
-  const cache = await page.evaluate(async () => { const ks = await caches.keys(); const c = await caches.open('emilia-v8'); return { ks, urls: (await c.keys()).map(r => new URL(r.url).pathname) }; });
+  const cache = await page.evaluate(async n => { const ks = await caches.keys(); const c = await caches.open(n); return { ks, urls: (await c.keys()).map(r => new URL(r.url).pathname) }; }, 'emilia-v' + NUM);
   const esperados = ['/', '/index.html', '/db.js', '/campos.js', '/cripto.js', '/prediccion.js', '/ui.js', '/registro.js', '/reglas.js', '/gestos.js', '/arrastrar.js', '/calendario.js', '/hoy.js', '/analisis.js', '/personalizar.js', '/calculo.js', '/recordatorios.js', '/pdf.js', '/informe.js', '/copia.js', '/ajustes.js', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
-  ok(cache.ks.join() === 'emilia-v8', 'solo existe la caché emilia-v8 (las antiguas se borran)', cache.ks);
+  ok(cache.ks.join() === 'emilia-v' + NUM, 'solo existe la caché emilia-v' + NUM + ' (las antiguas se borran)', cache.ks);
   ok(esperados.every(u => cache.urls.includes(u)) && cache.urls.length === esperados.length, `la caché contiene los ${esperados.length} archivos de la app`, cache.urls);
   const htmlScripts = await page.$$eval('script[src]', s => s.map(x => '/' + x.getAttribute('src')));
   ok(htmlScripts.every(u => cache.urls.includes(u)) && htmlScripts.length === 20, 'los 20 <script> del HTML están todos en la caché', htmlScripts);
@@ -865,7 +875,7 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   const toca = s => ps.click(s);
   for (const v of ['hoy', 'calendario', 'analisis']) { await toca(`.tab[data-vista=${v}]`); await sinDesborde(v); }
   await toca('.tab[data-vista=ajustes]'); await toca('.tab[data-vista=ajustes]'); await sinDesborde('Ajustes (índice)');
-  for (const p of ['ciclo', 'modos', 'personalizar', 'copia', 'datos', 'acerca']) {
+  for (const p of ['ciclo', 'modos', 'personalizar', 'calculo', 'copia', 'datos', 'acerca']) {
     await toca('.tab[data-vista=ajustes]'); await toca(`#v-ajustes [data-ir=${p}]`); await sinDesborde('Ajustes › ' + p);
   }
   await toca('.tab[data-vista=ajustes]'); await toca('[data-ir=personalizar]'); await toca('[data-ir=personalizar][data-arg=anticonceptivo]'); await sinDesborde('Personalizar › Anticonceptivo (nombres largos)');
@@ -873,7 +883,8 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   await toca('.tab[data-vista=ajustes]'); await toca('[data-ir=personalizar]'); await toca('[data-ir=personalizar][data-arg=sintomas]'); await sinDesborde('Personalizar › Síntomas (opción propia larga)');
   await toca('.tab[data-vista=calendario]'); await toca('#cal-varias'); await ps.fill('#vr-texto', `${dmy(mas(-100))}\n${dmy(mas(-97))}\nhola`); await sinDesborde('hoja «Añadir varias reglas»'); await toca('#vr-cancelar');
   await toca('#cal-regla'); await sinDesborde('hoja «Regla pasada»'); await toca('#rp-cancelar');
-  await toca('.tab[data-vista=analisis]'); await toca(`#v-analisis .hist-b[data-reg-ini="${mas(-14)}"]`); await sinDesborde('hoja «Editar regla»'); await toca('#rp-cancelar');
+  await toca('.tab[data-vista=ajustes]'); await toca('.tab[data-vista=ajustes]'); await toca('#v-ajustes [data-ir=calculo]'); await sinDesborde('Ajustes › Cómo se calcula (con el historial)');   // 2 toques: el segundo vuelve al índice
+  await toca(`#v-ajustes .hist-b[data-reg-ini="${mas(-14)}"]`); await sinDesborde('hoja «Editar regla»'); await toca('#rp-cancelar');
   await ps.screenshot({ path: SHOT + '31-320-hoy.png' });
 
   // ================= 17) CAPTURAS =================
@@ -894,7 +905,7 @@ let modoDialogo = 'accept', ultimoDialogo = '';
   await irAj('acerca'); await foto('27-acerca-claro.png');
   await abrirDia(mas(-1)); await page.click('#campos details[data-cat=anticonceptivo] summary'); await foto('28-hoja-personalizada-claro.png', false); await cerrarHoja();
   await tab('calendario'); await page.click('#cal-varias'); await page.fill('#vr-texto', `${dmy(mas(-100))}\n${dmy(mas(-72))} 4\nhola`); await foto('29-varias-reglas-claro.png', false); await page.click('#vr-cancelar');
-  await tab('analisis'); await page.click(`#v-analisis .hist-b[data-reg-ini="${mas(-14)}"]`); await page.waitForSelector('#hoja-regla:not([hidden])'); await foto('29b-editar-regla-claro.png', false); await page.click('#rp-cancelar');
+  await irAj('calculo'); await page.click(`#v-ajustes .hist-b[data-reg-ini="${mas(-14)}"]`); await page.waitForSelector('#hoja-regla:not([hidden])'); await foto('29b-editar-regla-claro.png', false); await page.click('#rp-cancelar');
   await E_(`E.guardarAjuste('tema', 'oscuro')`);
   await irAj(); await foto('40-ajustes-indice-oscuro.png');
   await irAj('personalizar'); await foto('41-personalizar-oscuro.png');
