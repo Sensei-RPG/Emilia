@@ -7,8 +7,8 @@ const { spawnSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ENT = require('./entorno.js');
 
-const NODE = ['unit.js', 'unit6.js', 'unit7.js', 'unit8.js', 'unit8b.js', 'unit8c.js', 'unit8d.js', 'testpdf.js', 'testinforme.js'];
-const NAVEGADOR = ['browser7v8.js', 'browser8a.js', 'browser8b.js', 'browser8c.js', 'browser8d.js', 'browser8e.js', 'browser8f.js'];
+const NODE = ['unit.js', 'unit6.js', 'unit7.js', 'unit8.js', 'unit8b.js', 'unit8c.js', 'unit8d.js', 'testpdf.js', 'testinforme.js', 'unit9b.js', 'unit9c.js'];
+const NAVEGADOR = ['browser7v8.js', 'browser8a.js', 'browser8b.js', 'browser8c.js', 'browser8d.js', 'browser8e.js', 'browser8f.js', 'browser9a.js', 'browser9b.js', 'browser9c.js'];
 const solo = (process.argv.find(a => a.startsWith('--solo=')) || '').slice(7);
 const lista = solo === 'node' ? NODE : solo === 'navegador' ? NAVEGADOR : [...NODE, ...NAVEGADOR];
 
